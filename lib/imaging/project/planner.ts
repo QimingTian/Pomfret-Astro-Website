@@ -60,7 +60,7 @@ import {
   weatherPermittedCoverageMs,
   type TimeInterval,
 } from '@/lib/tonight-weather-gate'
-import { moonFilterSessionOk, normalizeFilterName } from '@/lib/moon-avoidance'
+import { moonFilterOkAt, moonFilterSessionOk, normalizeFilterName } from '@/lib/moon-avoidance'
 
 type SkyCoords = { raHours: number; decDeg: number }
 
@@ -727,6 +727,85 @@ function earlierSizingWindows(
 }
 
 /**
+ * Contiguous spans where a still-remaining filter clears moon avoidance (5-minute samples).
+ * Used when sizing against the whole free night moon-vetoes every filter (e.g. O-only with a
+ * mid-night moon gap): shorter moon-ok subwindows can still hold a valid session.
+ */
+function moonOkSizingWindows(
+  project: ImagingProject,
+  remaining: FilterRemainingRow[],
+  startMs: number,
+  endMs: number,
+  minWindowMs: number,
+  sky?: SkyCoords
+): Array<{ startMs: number; endMs: number }> {
+  const coords = resolveSkyCoords(project, sky)
+  const step = PLACEMENT_STEP_MS
+  const filterNames = project.filterPlansTotal
+    .map((t) => t.filterName)
+    .filter((name) => (remaining.find((r) => r.filterName === name)?.countRemaining ?? 0) > 0)
+  if (filterNames.length === 0 || endMs - startMs < minWindowMs) return []
+
+  const out: Array<{ startMs: number; endMs: number }> = []
+  const push = (a: number, b: number) => {
+    if (b - a < minWindowMs) return
+    if (out.some((w) => w.startMs === a && w.endMs === b)) return
+    out.push({ startMs: a, endMs: b })
+  }
+
+  for (const filterName of filterNames) {
+    let runStart: number | null = null
+    const gridStart = Math.floor(startMs / step) * step
+    for (let bucket = gridStart; bucket < endMs; bucket += step) {
+      const segStart = Math.max(bucket, startMs)
+      const segEnd = Math.min(bucket + step, endMs)
+      if (segEnd <= segStart) continue
+      const mid = segStart + (segEnd - segStart) / 2
+      const ok = moonFilterOkAt(filterName, coords.raHours, coords.decDeg, new Date(mid))
+      if (ok) {
+        if (runStart == null) runStart = segStart
+      } else if (runStart != null) {
+        push(runStart, segStart)
+        runStart = null
+      }
+    }
+    if (runStart != null) push(runStart, endMs)
+  }
+
+  return out.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs)
+}
+
+/** Subwindows to retry when a full free-interval placement yields nothing. */
+function fallbackSizingWindows(
+  project: ImagingProject,
+  remaining: FilterRemainingRow[],
+  cursorMs: number,
+  limitMs: number,
+  weatherPermittedIntervals: TimeInterval[],
+  sky: SkyCoords,
+  windowStartMs: number,
+  deadlineMs: number,
+  minWindowMs: number
+): Array<{ startMs: number; endMs: number }> {
+  const merged = [
+    ...earlierSizingWindows(
+      cursorMs,
+      limitMs,
+      weatherPermittedIntervals,
+      altitudeWindowsFor(sky, windowStartMs, deadlineMs),
+      minWindowMs
+    ),
+    ...moonOkSizingWindows(project, remaining, cursorMs, limitMs, minWindowMs, sky),
+  ]
+  const out: Array<{ startMs: number; endMs: number }> = []
+  for (const w of merged) {
+    if (out.some((x) => x.startMs === w.startMs && x.endMs === w.endMs)) continue
+    out.push(w)
+  }
+  return out.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs)
+}
+
+/**
  * Exposure the rest of the night still yields after committing a block, swept the plain way (one
  * full-interval candidate per step). Keeping the tail greedy bounds the search: only the next block
  * branches, everything behind it is evaluated once.
@@ -1037,6 +1116,52 @@ function planMosaicInterleavedSubSessions(
       }
     }
 
+    if (!best) {
+      for (const panel of panelWindows) {
+        for (const free of panel.free) {
+          const cursorMs = Math.max(free.startMs, globalCursorMs)
+          const limitMs = Math.min(free.endMs, deadlineMs)
+          if (limitMs - cursorMs < minWindowMs) continue
+          for (const window of fallbackSizingWindows(
+            panel.virtualProject,
+            panel.workingRemaining,
+            cursorMs,
+            limitMs,
+            weatherPermittedIntervals,
+            panel.sky,
+            windowStartMs,
+            deadlineMs,
+            minWindowMs
+          )) {
+            const placed = placeInWindow(
+              panel.virtualProject,
+              window,
+              panel.workingRemaining,
+              weatherPermittedIntervals,
+              nowMs,
+              windowStartMs,
+              deadlineMs,
+              panel.sky,
+            )
+            if (!placed) continue
+            const frameCount = placed.finalPlans.reduce((s, p) => s + p.count, 0)
+            const pick =
+              !best ||
+              placed.placedStart < best.placedStart ||
+              (placed.placedStart === best.placedStart &&
+                frameCount > best.finalPlans.reduce((s, p) => s + p.count, 0))
+            if (pick) {
+              best = {
+                panelIndex: panel.panelIndex,
+                ...placed,
+                remainingBefore: panel.workingRemaining.map((r) => ({ ...r })),
+              }
+            }
+          }
+        }
+      }
+    }
+
     if (!best) break
 
     // Same sizing-before-placement flaw as the single-target sweep, but a mosaic tail would have to
@@ -1259,6 +1384,39 @@ function planFreshTonightSubSessions(
       )
       if (!placed) continue
       if (!baseline || placed.placedStart < baseline.placedStart) baseline = placed
+    }
+
+    // Full free-interval sizing can moon-veto every remaining filter (O-only with a mid-night
+    // moon gap). Retry clear / altitude / moon-ok subwindows before abandoning the night.
+    if (!baseline) {
+      for (const free of workingFree) {
+        const cursorMs = Math.max(free.startMs, globalCursorMs)
+        const limitMs = Math.min(free.endMs, deadlineMs)
+        if (limitMs - cursorMs < minWindowMs) continue
+        for (const window of fallbackSizingWindows(
+          virtualProject,
+          workingRemaining,
+          cursorMs,
+          limitMs,
+          weatherPermittedIntervals,
+          sky,
+          windowStartMs,
+          deadlineMs,
+          minWindowMs
+        )) {
+          const placed = placeInWindow(
+            virtualProject,
+            window,
+            workingRemaining,
+            weatherPermittedIntervals,
+            nowMs,
+            windowStartMs,
+            deadlineMs
+          )
+          if (!placed) continue
+          if (!baseline || placed.placedStart < baseline.placedStart) baseline = placed
+        }
+      }
     }
 
     if (!baseline) break

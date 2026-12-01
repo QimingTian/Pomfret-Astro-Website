@@ -72,6 +72,8 @@ type SweObj = {
 type SelectionInfoPayload = {
   id: string
   rows: Array<{ label: string; value: string }>
+  raHours?: number | null
+  decDeg?: number | null
 }
 
 /** Minimum engine surface the Atlas parent needs. The engine also exposes
@@ -350,7 +352,13 @@ export default function PlanPage() {
       }
       if (d.type === 'selection-info') {
         const p = d.payload as SelectionInfoPayload | null | undefined
-        setSelectionInfo(p && typeof p === 'object' && Array.isArray(p.rows) ? p : null)
+        if (!p || typeof p !== 'object' || !Array.isArray(p.rows)) {
+          setSelectionInfo(null)
+          return
+        }
+        const raHours = typeof p.raHours === 'number' && Number.isFinite(p.raHours) ? p.raHours : null
+        const decDeg = typeof p.decDeg === 'number' && Number.isFinite(p.decDeg) ? p.decDeg : null
+        setSelectionInfo({ id: String(p.id ?? ''), rows: p.rows, raHours, decDeg })
       }
       /* Engine pan (or lock cleared): unlock only — keep current view. */
       if (d.type === 'sky-unlocked') {

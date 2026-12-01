@@ -26,11 +26,11 @@ import { currentObservatorySite } from '@/lib/observatory-site-scope'
 import { getTonightScheduleStrip, isBeforeTonightWeatherHeadline } from '@/lib/schedule-strip'
 import { MIN_SESSION_WEATHER_COVERAGE_FRACTION, type WeatherNotPermittedReason } from '@/lib/tonight-weather-gate'
 import {
-  getTonightAstronomicalNightWindow,
   getTonightScheduleEveningAstronomyUtc,
   getTonightScheduleMorningAstronomyUtc,
   getTonightSchedulingWindow,
 } from '@/lib/sunrise-window'
+import { buildTonightAltitudePreview } from '@/lib/tonight-altitude-preview'
 import { VariableStarPreviewCharts, type VariableStarChartStar } from '@/app/dashboard/remote/variable-star-preview-charts'
 import { TelescopeStatusPanel } from '@/app/dashboard/remote/telescope-status-panel'
 import { RemoteScheduleStrip } from '@/components/remote/remote-schedule-strip'
@@ -3173,27 +3173,7 @@ export default function RemotePage() {
     const raHours = h + m / 60 + s / 3600
     let decDeg = dd + dm / 60 + ds / 3600
     if (decSign === '-') decDeg = -decDeg
-
-    const now = new Date()
-    const { astronomicalDuskUtc, astronomicalDawnUtc } = getTonightAstronomicalNightWindow(now)
-    const duskMs = astronomicalDuskUtc.getTime()
-    const dawnMs = astronomicalDawnUtc.getTime()
-    if (dawnMs <= duskMs) return null
-
-    const STEP_MS = 5 * 60 * 1000
-    const samples: Array<{ ms: number; alt: number }> = []
-    for (let ms = duskMs; ms <= dawnMs; ms += STEP_MS) {
-      samples.push({ ms, alt: currentAltitudeDegAt(raHours, decDeg, new Date(ms)) })
-    }
-    if (samples[samples.length - 1]?.ms !== dawnMs) {
-      samples.push({ ms: dawnMs, alt: currentAltitudeDegAt(raHours, decDeg, new Date(dawnMs)) })
-    }
-    return {
-      duskMs,
-      dawnMs,
-      xTickMs: Array.from({ length: 7 }, (_, i) => duskMs + ((dawnMs - duskMs) * i) / 6),
-      samples,
-    }
+    return buildTonightAltitudePreview(raHours, decDeg)
   }, [
     sessionType,
     catalogLookupResult,

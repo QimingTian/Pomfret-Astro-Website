@@ -357,6 +357,8 @@
           id = String(sel.id != null ? sel.id : '')
         } catch (_) {}
         var rows = []
+        var raHours = null
+        var decDeg = null
         try {
           if (sel.type) rows.push({ label: 'Object type', value: String(sel.type) })
         } catch (_) {}
@@ -368,6 +370,13 @@
           if (pr && pr.length >= 3) {
             var rdLine = pomfretSexagesimalRaDec(stel, pr)
             if (rdLine) rows.push({ label: POMFRET_INFO_LABELS.radec, value: rdLine })
+            if (stel.c2s) {
+              try {
+                var sRad = stel.c2s([pr[0], pr[1], pr[2], pr[3] || 0])
+                raHours = (((sRad[0] * 12) / Math.PI) % 24 + 24) % 24
+                decDeg = (sRad[1] * 180) / Math.PI
+              } catch (_) {}
+            }
             if (obs && stel.convertFrame && stel.c2s) {
               var vOa = stel.convertFrame(obs, 'ICRF', 'OBSERVED', [pr[0], pr[1], pr[2], pr[3] || 0])
               var spa = stel.c2s(vOa)
@@ -404,7 +413,16 @@
           }
         } catch (_) {}
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ source: 'pomfret-stellarium', type: 'selection-info', payload: { id: id, rows: rows } }, '*')
+          window.parent.postMessage({
+            source: 'pomfret-stellarium',
+            type: 'selection-info',
+            payload: {
+              id: id,
+              rows: rows,
+              raHours: raHours != null && isFinite(raHours) ? raHours : null,
+              decDeg: decDeg != null && isFinite(decDeg) ? decDeg : null,
+            },
+          }, '*')
         }
       } catch (_) {}
     }

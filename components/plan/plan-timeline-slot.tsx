@@ -152,7 +152,7 @@ export function PlanTimelineSlot({
 
   return (
     <div ref={slotRef} className="relative w-full overflow-hidden">
-      <div ref={ribbonRef} className="mt-2 w-full" aria-hidden={planMode === 'framing'}>
+      <div ref={ribbonRef} className="-mt-1 w-full" aria-hidden={planMode === 'framing'}>
         <PlanRibbon
           barRef={barRef}
           ribbonStartSec={ribbonStartSec}

@@ -1,9 +1,11 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { TonightAltitudeChart } from '@/components/tonight-altitude-chart'
 import { formatDecDegDms, formatRaHoursHms } from '@/lib/format-radec'
 import { glassSurface } from '@/lib/glass-ui'
 import { formatPlanObjectName } from '@/lib/plan-target-name'
+import { buildTonightAltitudePreview } from '@/lib/tonight-altitude-preview'
 
 export type SkyCoord = { raHours: number; decDeg: number }
 
@@ -18,7 +20,12 @@ export type LiveSkyInfo =
 type SelectionRow = { label: string; value: string }
 
 type Props = {
-  selection: { id: string; rows: SelectionRow[] } | null
+  selection: {
+    id: string
+    rows: SelectionRow[]
+    raHours?: number | null
+    decDeg?: number | null
+  } | null
   live: LiveSkyInfo
 }
 
@@ -111,8 +118,16 @@ export function PlanSelectionOverlay({ selection, live }: Props) {
   const compactRows =
     selection?.rows.filter((r) => !r.label.includes('JSON')).slice(0, 8) ?? []
 
+  const tonightPreview = useMemo(() => {
+    if (!hasSelection || !selection) return null
+    const ra = selection.raHours
+    const dec = selection.decDeg
+    if (ra == null || dec == null || !Number.isFinite(ra) || !Number.isFinite(dec)) return null
+    return buildTonightAltitudePreview(ra, dec)
+  }, [hasSelection, selection])
+
   const contentKey = hasSelection
-    ? `sel:${selection!.id}:${compactRows.length}`
+    ? `sel:${selection!.id}:${compactRows.length}:${tonightPreview ? 'chart' : 'nochart'}`
     : live.kind === 'mosaic'
       ? `mosaic:${live.panels.length}`
       : live.kind
@@ -124,15 +139,25 @@ export function PlanSelectionOverlay({ selection, live }: Props) {
           <p className="break-words text-sm font-medium leading-snug text-white">
             {formatSelectionTitle(selection.id)}
           </p>
-          {compactRows.length > 0 ? (
-            <dl className="mt-2 space-y-1">
+          {compactRows.length > 0 || tonightPreview ? (
+            <div className="mt-2 space-y-1">
               {compactRows.map((row) => (
                 <div key={row.label} className="flex gap-2 text-xs leading-snug">
-                  <dt className="shrink-0 text-white/55">{row.label}</dt>
-                  <dd className="min-w-0 break-words font-mono tabular-nums text-white/90">{row.value}</dd>
+                  <div className="shrink-0 text-white/55">{row.label}</div>
+                  <div className="min-w-0 break-words font-mono tabular-nums text-white/90">{row.value}</div>
                 </div>
               ))}
-            </dl>
+              {tonightPreview ? (
+                <div>
+                  <div className="text-xs leading-snug text-white/55">Tonight</div>
+                  <TonightAltitudeChart
+                    preview={tonightPreview}
+                    className="mt-2 rounded-lg border border-white/10 p-1.5"
+                    svgClassName="block w-full text-white/70"
+                  />
+                </div>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : live.kind === 'mosaic' ? (

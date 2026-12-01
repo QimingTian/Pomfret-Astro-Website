@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS site_policies (
 );
 ALTER TABLE site_policies ADD COLUMN IF NOT EXISTS member_project_duration_limit_hours double precision NOT NULL DEFAULT 30;
 ALTER TABLE site_policies ADD COLUMN IF NOT EXISTS access_control jsonb;
+ALTER TABLE site_policies ADD COLUMN IF NOT EXISTS scheduling_customization jsonb;
 
 CREATE TABLE IF NOT EXISTS guest_site_access (
   user_id text NOT NULL,

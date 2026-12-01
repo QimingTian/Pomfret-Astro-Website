@@ -46,11 +46,7 @@ import { getObservatoryStatus, isObservatoryReady } from '@/lib/observatory-stat
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
 import { getTonightSchedulingWindow } from '@/lib/sunrise-window'
 import { validateAdminRunWeatherWindow } from '@/lib/tonight-weather-gate'
-import {
-  altitudeSessionCoverageOk,
-  isAltitudeAllowed,
-  MIN_ALTITUDE_DEG,
-} from '@/lib/target-altitude'
+import { altitudeSessionCoverageOk, isAltitudeAllowed } from '@/lib/target-altitude'
 
 export function isAdminForceRunActive(
   row: { adminForceRunUntilIso?: string | null },
@@ -81,13 +77,13 @@ export function validateAdminForceRunAltitude(
   if (!altNow.ok) {
     return {
       ok: false,
-      reason: `Target altitude ${altNow.altitudeDeg.toFixed(2)}° is below ${MIN_ALTITUDE_DEG}° (${targetLabel}).`,
+      reason: `Target altitude ${altNow.altitudeDeg.toFixed(2)}° is below ${altNow.minAltitudeDeg}° (${targetLabel}).`,
     }
   }
   if (!altitudeSessionCoverageOk(raHours, decDeg, startMs, endMs)) {
     return {
       ok: false,
-      reason: `Target is not at or above ${MIN_ALTITUDE_DEG}° for the full session duration (${targetLabel}).`,
+      reason: `Target is not at or above ${altNow.minAltitudeDeg}° for the full session duration (${targetLabel}).`,
     }
   }
   return { ok: true }

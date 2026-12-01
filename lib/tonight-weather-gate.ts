@@ -1,4 +1,5 @@
 import { currentObservatorySite } from '@/lib/observatory-site-scope'
+import { currentSchedulingCustomization } from '@/lib/site-scheduling-customization'
 import { getTonightSchedulingWindow } from '@/lib/sunrise-window'
 
 const KMH_TO_MS = 1 / 3.6
@@ -163,7 +164,8 @@ export function deliveryWeatherBlockReason(
     return 'Session cannot finish at least 2 hours before forecast precipitation or before nautical dawn.'
   }
   if (!weatherCoverageOk(weather.permittedIntervals, startMs, endMs)) {
-    return 'Weather-permitted coverage is below 90% for the session after the latest forecast.'
+    const pct = Math.round(currentSchedulingCustomization().weatherCoverageFraction * 100)
+    return `Weather-permitted coverage is below ${pct}% for the session after the latest forecast.`
   }
   return null
 }
@@ -342,7 +344,7 @@ export function weatherCoverageOk(
   permittedIntervals: TimeInterval[],
   startMs: number,
   endMs: number,
-  requiredFraction = MIN_SESSION_WEATHER_COVERAGE_FRACTION
+  requiredFraction = currentSchedulingCustomization().weatherCoverageFraction
 ): boolean {
   const duration = endMs - startMs
   if (!Number.isFinite(duration) || duration <= 0) return false

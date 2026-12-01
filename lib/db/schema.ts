@@ -56,6 +56,8 @@ export const sitePolicies = pgTable('site_policies', {
     .default(30),
   /** Full Access Control document (guest + other-obs policies). */
   accessControl: jsonb('access_control'),
+  /** Automatic Scheduling Customization (moon / altitude / weather coverage). */
+  schedulingCustomization: jsonb('scheduling_customization'),
   updatedAt: timestamp('updated_at', tz).notNull(),
 })
 

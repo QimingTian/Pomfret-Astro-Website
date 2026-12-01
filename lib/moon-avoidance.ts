@@ -1,4 +1,5 @@
 import { currentObservatorySite } from '@/lib/observatory-site-scope'
+import { currentSchedulingCustomization } from '@/lib/site-scheduling-customization'
 
 const DEG2RAD = Math.PI / 180
 const RAD2DEG = 180 / Math.PI
@@ -261,6 +262,8 @@ export function moonFilterOkAt(
   decDeg: number,
   date: Date
 ): boolean {
+  if (!currentSchedulingCustomization().moonAvoidanceEnabled) return true
+
   const moonAlt = moonAltDeg(date)
   if (moonAlt < MOON_BELOW_HORIZON_DEG) return true
 

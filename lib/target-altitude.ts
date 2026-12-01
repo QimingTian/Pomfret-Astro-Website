@@ -1,5 +1,6 @@
 import { POMFRET_SITE } from '@/lib/observatory-sites'
 import { currentObservatorySite } from '@/lib/observatory-site-scope'
+import { currentSchedulingCustomization } from '@/lib/site-scheduling-customization'
 
 export const OBS_LAT_DEG = POMFRET_SITE.observerLatDeg
 export const OBS_LON_DEG = POMFRET_SITE.observerLonDeg
@@ -58,16 +59,20 @@ export function currentAltitudeDeg(raHours: number, decDeg: number, now = new Da
   return radToDeg(Math.asin(clamped))
 }
 
-export function isAltitudeAllowed(raHours: number, decDeg: number): {
+export function isAltitudeAllowed(
+  raHours: number,
+  decDeg: number,
+  minAltitudeDeg = currentSchedulingCustomization().minAltitudeDeg
+): {
   ok: boolean
   altitudeDeg: number
   minAltitudeDeg: number
 } {
   const altitudeDeg = currentAltitudeDeg(raHours, decDeg)
   return {
-    ok: altitudeDeg >= MIN_ALTITUDE_DEG,
+    ok: altitudeDeg >= minAltitudeDeg,
     altitudeDeg,
-    minAltitudeDeg: MIN_ALTITUDE_DEG,
+    minAltitudeDeg,
   }
 }
 
@@ -103,15 +108,18 @@ export function targetObservableFromSite(
 }
 
 /** Hard reject for targets that cannot meet the selected site's minimum altitude rule. */
-export function pomfretTargetObservabilityError(decDeg: number): string | null {
+export function pomfretTargetObservabilityError(
+  decDeg: number,
+  minAltitudeDeg = currentSchedulingCustomization().minAltitudeDeg
+): string | null {
   if (!Number.isFinite(decDeg)) return 'Invalid declination.'
   const site = currentObservatorySite()
   if (targetNeverRisesAtSite(decDeg, site.observerLatDeg)) {
     return `This target never rises at ${site.name}.`
   }
-  if (!targetObservableFromSite(decDeg, MIN_ALTITUDE_DEG, site.observerLatDeg)) {
+  if (!targetObservableFromSite(decDeg, minAltitudeDeg, site.observerLatDeg)) {
     const maxAlt = maximumAltitudeDegAtMeridian(decDeg, site.observerLatDeg)
-    return `This target only reaches ${maxAlt.toFixed(1)}° altitude at ${site.name} (minimum ${MIN_ALTITUDE_DEG}° required).`
+    return `This target only reaches ${maxAlt.toFixed(1)}° altitude at ${site.name} (minimum ${minAltitudeDeg}° required).`
   }
   return null
 }
@@ -147,14 +155,15 @@ export function altitudeAllowedCoverageMs(
   decDeg: number,
   startMs: number,
   endMs: number,
-  stepMs = 5 * 60 * 1000
+  stepMs = 5 * 60 * 1000,
+  minAltitudeDeg = currentSchedulingCustomization().minAltitudeDeg
 ): number {
   return altitudeCoverageMsAtMinAltitude(
     raHours,
     decDeg,
     startMs,
     endMs,
-    MIN_ALTITUDE_DEG,
+    minAltitudeDeg,
     stepMs
   )
 }
@@ -167,12 +176,14 @@ export function altitudeSessionCoverageOk(
   raHours: number,
   decDeg: number,
   startMs: number,
-  endMs: number
+  endMs: number,
+  minAltitudeDeg = currentSchedulingCustomization().minAltitudeDeg
 ): boolean {
   const duration = endMs - startMs
   if (!Number.isFinite(duration) || duration <= 0) return false
   return (
-    altitudeAllowedCoverageMs(raHours, decDeg, startMs, endMs) >= requiredAltitudeCoverageMs(duration)
+    altitudeAllowedCoverageMs(raHours, decDeg, startMs, endMs, undefined, minAltitudeDeg) >=
+    requiredAltitudeCoverageMs(duration)
   )
 }
 
@@ -191,7 +202,7 @@ export function intervalsWhereAltitudeAtOrAbove(
   decDeg: number,
   startMs: number,
   endMs: number,
-  minAltitudeDeg = MIN_ALTITUDE_DEG,
+  minAltitudeDeg = currentSchedulingCustomization().minAltitudeDeg,
   stepMs = 5 * 60 * 1000
 ): Array<{ startMs: number; endMs: number }> {
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return []
@@ -214,20 +225,21 @@ export function intervalsWhereAltitudeAtOrAbove(
   return out.filter((interval) => interval.endMs > interval.startMs)
 }
 
-/** First time in [startMs, endMs] where altitude is >= MIN_ALTITUDE_DEG. */
+/** First time in [startMs, endMs] where altitude is >= minAltitudeDeg. */
 export function firstAltitudeAllowedTimeMs(
   raHours: number,
   decDeg: number,
   startMs: number,
   endMs: number,
-  stepMs = 5 * 60 * 1000
+  stepMs = 5 * 60 * 1000,
+  minAltitudeDeg = currentSchedulingCustomization().minAltitudeDeg
 ): number | null {
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return null
   const step = Math.max(60_000, Math.floor(stepMs))
-  if (currentAltitudeDeg(raHours, decDeg, new Date(startMs)) >= MIN_ALTITUDE_DEG) return startMs
+  if (currentAltitudeDeg(raHours, decDeg, new Date(startMs)) >= minAltitudeDeg) return startMs
   for (let t = altitudeGridFloor(startMs, step) + step; t <= endMs; t += step) {
     if (t <= startMs) continue
-    if (currentAltitudeDeg(raHours, decDeg, new Date(t)) >= MIN_ALTITUDE_DEG) return t
+    if (currentAltitudeDeg(raHours, decDeg, new Date(t)) >= minAltitudeDeg) return t
   }
   return null
 }

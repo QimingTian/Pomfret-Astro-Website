@@ -1,6 +1,7 @@
 import { currentObservatorySite, currentObservatorySiteId } from '@/lib/observatory-site-scope'
 import { withObservatorySiteQuery } from '@/lib/observatory-sites'
-import { firstAltitudeAllowedTimeMs, currentAltitudeDeg, MIN_ALTITUDE_DEG } from '@/lib/target-altitude'
+import { firstAltitudeAllowedTimeMs, currentAltitudeDeg } from '@/lib/target-altitude'
+import { currentSchedulingCustomization } from '@/lib/site-scheduling-customization'
 import { getTonightAstronomicalNightWindow } from '@/lib/sunrise-window'
 import classicSingleTemplate from '@/Classic DSO Imaging Sequence.json'
 import classicMultiTemplate from '@/Classic DSO Imaging Sequence Multi Filter.json'
@@ -380,8 +381,9 @@ function lastAltitudeAllowedTimeMs(
 ): number | null {
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return null
   const step = Math.max(60_000, Math.floor(stepMs))
+  const minAltitudeDeg = currentSchedulingCustomization().minAltitudeDeg
   for (let t = endMs; t >= startMs; t -= step) {
-    if (currentAltitudeDeg(raHours, decDeg, new Date(t)) >= MIN_ALTITUDE_DEG) return t
+    if (currentAltitudeDeg(raHours, decDeg, new Date(t)) >= minAltitudeDeg) return t
   }
   return null
 }

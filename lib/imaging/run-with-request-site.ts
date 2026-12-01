@@ -3,6 +3,7 @@ import {
   type ObservatorySite,
 } from '@/lib/observatory-sites'
 import '@/lib/observatory-site-als'
+import '@/lib/site-scheduling-customization-als'
 import { withObservatorySiteAsync } from '@/lib/observatory-site-scope'
 
 /**

@@ -20,6 +20,15 @@ import {
   type SiteAccessControlSettings,
 } from '@/lib/site-access-control'
 import {
+  defaultSiteSchedulingCustomizationSettings,
+  normalizeSiteSchedulingCustomizationSettings,
+  type SiteSchedulingCustomizationSettings,
+} from '@/lib/site-scheduling-customization'
+import {
+  readSchedulingCustomizationCached,
+  writeSchedulingCustomizationCache,
+} from '@/lib/site-scheduling-customization-cache'
+import {
   DEFAULT_OBSERVATORY_SITE_ID,
   OBSERVATORY_SITES,
   type ObservatorySiteId,
@@ -135,6 +144,61 @@ export async function setSiteGuestAccessMode(
   await setSiteAccessControlSettings(siteId, {
     ...settingsFromPolicy(mode, current.memberProjectDurationLimitHours, current),
   })
+}
+
+async function loadSchedulingCustomizationFromPostgres(
+  siteId: string
+): Promise<SiteSchedulingCustomizationSettings> {
+  const fallback = defaultSiteSchedulingCustomizationSettings()
+  if (!postgresReadsEnabled()) return fallback
+  try {
+    const db = getDb()
+    const rows = await db.select().from(sitePolicies).where(eq(sitePolicies.siteId, siteId)).limit(1)
+    const row = rows[0]
+    if (!row?.schedulingCustomization || typeof row.schedulingCustomization !== 'object') {
+      return fallback
+    }
+    return normalizeSiteSchedulingCustomizationSettings(row.schedulingCustomization)
+  } catch (error) {
+    console.error('[site-policies] scheduling customization read failed', error)
+  }
+  return fallback
+}
+
+/** Hot path: memory → tiny Redis cache → Postgres miss fill (v4.2 cost pattern). */
+export async function getSiteSchedulingCustomizationSettings(
+  siteId: string
+): Promise<SiteSchedulingCustomizationSettings> {
+  return readSchedulingCustomizationCached(siteId, loadSchedulingCustomizationFromPostgres)
+}
+
+export async function setSiteSchedulingCustomizationSettings(
+  siteId: string,
+  settings: SiteSchedulingCustomizationSettings
+): Promise<void> {
+  const normalized = normalizeSiteSchedulingCustomizationSettings(settings)
+  await withDatabaseMirror('site-scheduling-customization', async () => {
+    const db = getDb()
+    const now = new Date().toISOString()
+    await db
+      .insert(sitePolicies)
+      .values({
+        siteId,
+        guestAccess: fallbackGuestAccessMode(siteId),
+        memberProjectDurationLimitHours: DEFAULT_MEMBER_PROJECT_DURATION_LIMIT_HOURS,
+        accessControl: fallbackAccessControlSettings(siteId),
+        schedulingCustomization: normalized,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: sitePolicies.siteId,
+        set: {
+          schedulingCustomization: normalized,
+          updatedAt: now,
+        },
+      })
+  })
+  await writeSchedulingCustomizationCache(siteId, normalized)
 }
 
 export async function ensureDefaultSitePolicies(): Promise<void> {

@@ -8,6 +8,7 @@ import { DashboardPanel } from '@/app/dashboard/account/dashboard-panel'
 import { AccountMemberGrid } from '@/app/dashboard/account/account-member-grid'
 import { AdminActivityLogPanel } from '@/app/dashboard/admin/admin-activity-log-panel'
 import { AccessControlSection } from '@/app/dashboard/admin/access-control-section'
+import { AutomaticSchedulingCustomizationSection } from '@/app/dashboard/admin/automatic-scheduling-customization-section'
 import { ImagingRequestsSection } from '@/app/dashboard/admin/imaging-requests-section'
 import { AllMembersSection } from '@/app/dashboard/admin/all-members-section'
 import { AllSkyCameraControlPanel } from '@/app/dashboard/admin/allsky-camera-control-panel'
@@ -51,9 +52,86 @@ export function AdminDashboardGrid({ user }: { user: PublicMemberUser }) {
     <>
       <AccountTwoColRow
         left={
-          <DashboardPanel title="Emergency STOP" compact className="min-h-0">
-            <EmergencyStopButton user={user} operatingSiteId={adminSiteId} />
-          </DashboardPanel>
+          <div className="flex flex-col">
+            <DashboardPanel title="Emergency STOP" compact className="min-h-0">
+              <EmergencyStopButton user={user} operatingSiteId={adminSiteId} />
+            </DashboardPanel>
+            <div aria-hidden className="h-px shrink-0 bg-black/10 dark:bg-white/10" />
+            <DashboardPanel title="Schedule Control" compact>
+              <div className="boxed-fields space-y-3">
+                <form className="space-y-3" onSubmit={(e) => void t.submitClosedWindow(e)}>
+                  <input
+                    type="text"
+                    value={t.closedWindowDescription}
+                    onChange={(e) => t.setClosedWindowDescription(e.target.value)}
+                    placeholder="Description"
+                    maxLength={200}
+                    className="w-full rounded-lg border border-gray-600 bg-transparent px-3 py-2 text-sm text-white"
+                  />
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={t.closedStartLocal}
+                      onChange={(e) => t.setClosedStartLocal(e.target.value)}
+                      placeholder="Start HH:MM"
+                      className="w-full rounded-lg border border-gray-600 bg-transparent px-3 py-2 text-sm text-white"
+                    />
+                    <input
+                      type="text"
+                      value={t.closedEndLocal}
+                      onChange={(e) => t.setClosedEndLocal(e.target.value)}
+                      placeholder="End HH:MM"
+                      className="w-full rounded-lg border border-gray-600 bg-transparent px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={t.scheduleSaving}
+                    className={`${glassPillMd} disabled:opacity-50`}
+                  >
+                    {t.scheduleSaving ? 'Saving…' : 'Add closed window'}
+                  </button>
+                </form>
+                {t.scheduleError && <p className="text-sm text-red-400">{t.scheduleError}</p>}
+                {t.closedWindows.length > 0 ? (
+                  <ul className="max-h-36 space-y-2 overflow-y-auto">
+                    {t.closedWindows.map((w) => (
+                      <li
+                        key={w.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700 px-2 py-2 text-xs"
+                      >
+                        <div className="min-w-0 text-white">
+                          <p>
+                            {new Date(w.startIso).toLocaleString()} – {new Date(w.endIso).toLocaleString()}
+                          </p>
+                          {w.description?.trim() ? <p>{w.description}</p> : null}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await t.siteFetch(
+                              `/api/imaging/schedule-control?id=${encodeURIComponent(w.id)}`,
+                              {
+                                method: 'DELETE',
+                                headers: t.adminHeaders,
+                              }
+                            )
+                            const data = await res.json().catch(() => ({}))
+                            if (!res.ok || data?.ok !== true) return
+                            await t.loadClosedWindows()
+                            await t.loadLog()
+                          }}
+                          className={`shrink-0 ${glassPillDangerSm}`}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            </DashboardPanel>
+          </div>
         }
         right={
           <DashboardPanel title="Session Control">
@@ -232,82 +310,7 @@ export function AdminDashboardGrid({ user }: { user: PublicMemberUser }) {
       <AccountFullBleedRule />
 
       <AccountTwoColRow
-        left={
-          <DashboardPanel title="Schedule Control">
-            <div className="boxed-fields space-y-3">
-            <form className="space-y-3" onSubmit={(e) => void t.submitClosedWindow(e)}>
-              <input
-                type="text"
-                value={t.closedWindowDescription}
-                onChange={(e) => t.setClosedWindowDescription(e.target.value)}
-                placeholder="Description"
-                maxLength={200}
-                className="w-full rounded-lg border border-gray-600 bg-transparent px-3 py-2 text-sm text-white"
-              />
-              <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={t.closedStartLocal}
-                  onChange={(e) => t.setClosedStartLocal(e.target.value)}
-                  placeholder="Start HH:MM"
-                  className="w-full rounded-lg border border-gray-600 bg-transparent px-3 py-2 text-sm text-white"
-                />
-                <input
-                  type="text"
-                  value={t.closedEndLocal}
-                  onChange={(e) => t.setClosedEndLocal(e.target.value)}
-                  placeholder="End HH:MM"
-                  className="w-full rounded-lg border border-gray-600 bg-transparent px-3 py-2 text-sm text-white"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={t.scheduleSaving}
-                className={`${glassPillMd} disabled:opacity-50`}
-              >
-                {t.scheduleSaving ? 'Saving…' : 'Add closed window'}
-              </button>
-            </form>
-            {t.scheduleError && <p className="text-sm text-red-400">{t.scheduleError}</p>}
-            {t.closedWindows.length > 0 ? (
-            <ul className="max-h-36 space-y-2 overflow-y-auto">
-                {t.closedWindows.map((w) => (
-                  <li
-                    key={w.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700 px-2 py-2 text-xs"
-                  >
-                    <div className="min-w-0 text-white">
-                      <p>
-                        {new Date(w.startIso).toLocaleString()} – {new Date(w.endIso).toLocaleString()}
-                      </p>
-                      {w.description?.trim() ? <p>{w.description}</p> : null}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await t.siteFetch(
-                          `/api/imaging/schedule-control?id=${encodeURIComponent(w.id)}`,
-                          {
-                            method: 'DELETE',
-                            headers: t.adminHeaders,
-                          }
-                        )
-                        const data = await res.json().catch(() => ({}))
-                        if (!res.ok || data?.ok !== true) return
-                        await t.loadClosedWindows()
-                        await t.loadLog()
-                      }}
-                      className={`shrink-0 ${glassPillDangerSm}`}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-            </ul>
-            ) : null}
-            </div>
-          </DashboardPanel>
-        }
+        left={<AutomaticSchedulingCustomizationSection />}
         right={<AccessControlSection />}
       />
 

@@ -47,6 +47,9 @@ import {
 } from '@/lib/tonight-weather-gate'
 import { kvEnabled, kvGetJson, kvSetJson } from '@/lib/kv-rest'
 import { currentObservatorySiteId, scopedKvKey } from '@/lib/observatory-site-scope'
+import '@/lib/site-scheduling-customization-als'
+import { getSiteSchedulingCustomizationSettings } from '@/lib/site-policies'
+import { runWithSchedulingCustomizationAsync } from '@/lib/site-scheduling-customization'
 
 const RECONCILE_DEBOUNCE_BASE = 'imaging-reconcile-last-at'
 /** Skip back-to-back full reconciles (SSE agent loop + overlapping serverless). */
@@ -106,6 +109,8 @@ export type ReconcileScheduleOptions = {
 export async function reconcilePendingScheduleStatus(options?: ReconcileScheduleOptions): Promise<void> {
   if (await reconcileRecentlyRan(options?.force)) return
   if (await isEmergencyStopBlocking()) return
+  const schedulingCustomization = await getSiteSchedulingCustomizationSettings(currentObservatorySiteId())
+  await runWithSchedulingCustomizationAsync(schedulingCustomization, async () => {
   const pending = await listPending()
   const weatherIntervals = options?.weatherIntervals ?? await getTonightWeatherPermittedIntervals()
   const now = new Date()
@@ -348,4 +353,5 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
     })
   }
   await markReconcileRan()
+  })
 }

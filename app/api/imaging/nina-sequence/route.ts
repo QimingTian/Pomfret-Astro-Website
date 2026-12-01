@@ -81,6 +81,9 @@ import {
 import { getAdminClosedWindowAt } from '@/lib/admin-closed-window-store'
 import { tryDeliverActiveAdminForceRun } from '@/lib/imaging/admin-force-run'
 import { isEmergencyStopBlocking } from '@/lib/imaging-emergency-stop'
+import '@/lib/site-scheduling-customization-als'
+import { getSiteSchedulingCustomizationSettings } from '@/lib/site-policies'
+import { runWithSchedulingCustomizationAsync } from '@/lib/site-scheduling-customization'
 import { tryDeliverEmergencyStop } from '@/lib/imaging/session/estop-delivery'
 import { plannedStartIsDue } from '@/lib/imaging/planned-start-due'
 import {
@@ -432,7 +435,9 @@ function endNightSequenceJson(
  * While agent pulse reports NINA running, polls deliver Emergency STOP only (409 for all other work).
  */
 export async function GET(request: NextRequest) {
-  return runWithRequestSite(request, async () => {
+  return runWithRequestSite(request, async (site) => {
+  const schedulingCustomization = await getSiteSchedulingCustomizationSettings(site.id)
+  return runWithSchedulingCustomizationAsync(schedulingCustomization, async () => {
   if (!imagingQueueAuthorized(request)) {
     return imagingUnauthorized()
   }
@@ -862,5 +867,6 @@ export async function GET(request: NextRequest) {
   })
 
   return ninaAgentJobResponse(job)
+  })
   })
 }

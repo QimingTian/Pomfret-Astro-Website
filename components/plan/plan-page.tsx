@@ -36,6 +36,8 @@ type ViewerSource = {
   siteKey: string
   position?: ViewerPosition
   layers?: Record<LayerKey, boolean>
+  /** When false, engine skips Sharpless GeoJSON until parent enables after old WASM dies. */
+  catalogLabels?: boolean
 }
 
 type WeatherPrediction = {
@@ -299,6 +301,10 @@ export default function PlanPage() {
           params.set(`layer_${layer}`, viewerSource.layers[layer] ? '1' : '0')
         }
       }
+      /* Dual-engine survey swap + FOV≤55 Sharpless labels OOB the WASM heap. */
+      if (viewerSource.catalogLabels === false) {
+        params.set('labels', '0')
+      }
       return `/stellarium/engine.html?${params.toString()}`
     },
     [site.weatherLat, site.weatherLon, site.elevationMeters, currentSiteKey],
@@ -351,6 +357,15 @@ export default function PlanPage() {
             next[1 - slot] = null
             return next
           })
+          /* Old WASM gone — safe to inject catalog labels into the active engine. */
+          try {
+            nextFrame.contentWindow?.postMessage(
+              { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
+              '*',
+            )
+          } catch {
+            /* ignore */
+          }
         }, 350)
       }
       if (d.type === 'selection-info') {
@@ -1088,7 +1103,14 @@ export default function PlanPage() {
     setStelReady(false)
     setViewerSources((prev) => {
       const next: [ViewerSource | null, ViewerSource | null] = [...prev]
-      next[nextSlot] = { survey, epoch, siteKey: currentSiteKey, position, layers: nextLayers }
+      next[nextSlot] = {
+        survey,
+        epoch,
+        siteKey: currentSiteKey,
+        position,
+        layers: nextLayers,
+        catalogLabels: false,
+      }
       return next
     })
     setSurveyMode(survey)

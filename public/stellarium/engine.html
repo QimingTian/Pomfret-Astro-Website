@@ -215,6 +215,10 @@
             window.parent.postMessage({ source: 'pomfret-stellarium', type: 'visual-ready', epoch: viewEpoch }, '*')
           }
         } catch (_) {}
+        /* Primary viewer (labels not disabled): load Sharpless labels after tiles. */
+        if (pomfretCatalogLabelsAllowed) {
+          setTimeout(function () { pomfretLoadCatalogLabels() }, 500)
+        }
       }, hasTile ? 600 : 0)
     }, 100)
 
@@ -500,6 +504,13 @@
       pomfretTrajGeo = null
     }
 
+    /* Sharpless labels: loading GeoJSON into two live WASM engines at once (survey
+     * swap while zoomed, FOV≤55) triggers "memory access out of bounds" and kills
+     * the tab. Warming iframes pass labels=0; parent enables after the old engine dies. */
+    var pomfretCatalogLabelsAllowed = params.get('labels') !== '0'
+    var pomfretCatalogLabelsBroken = false
+    var pomfretCatalogLabelsLoadStarted = false
+
     function pomfretRemoveCatalogLabels () {
       var lay = pomfretOverlayLayer
       if (!pomfretCatalogLabelsGeo) return
@@ -510,6 +521,7 @@
 
     /* Sharpless (and future catalog) Point titles. Gated by FOV so wide sky stays clean. */
     function pomfretRefreshCatalogLabels () {
+      if (!pomfretCatalogLabelsAllowed || pomfretCatalogLabelsBroken) return
       var fovDeg = 90
       try {
         if (core && typeof core.fov === 'number') fovDeg = core.fov / DD2R
@@ -532,11 +544,16 @@
         pomfretCatalogLabelsGeo = g
         pomfretCatalogLabelsVisible = true
       } catch (err) {
+        pomfretCatalogLabelsBroken = true
+        pomfretCatalogLabelsGeo = null
+        pomfretCatalogLabelsVisible = false
         console.warn('[pomfret-stellarium] catalog labels geojson failed', err)
       }
     }
 
     function pomfretLoadCatalogLabels () {
+      if (!pomfretCatalogLabelsAllowed || pomfretCatalogLabelsBroken || pomfretCatalogLabelsLoadStarted) return
+      pomfretCatalogLabelsLoadStarted = true
       try {
         fetch('/stellarium/catalog-labels.json')
           .then(function (r) {
@@ -544,6 +561,7 @@
             return r.json()
           })
           .then(function (data) {
+            if (pomfretCatalogLabelsBroken) return
             pomfretCatalogLabelsData = data
             pomfretRefreshCatalogLabels()
           })
@@ -553,6 +571,11 @@
       } catch (err) {
         console.warn('[pomfret-stellarium] catalog-labels fetch failed', err)
       }
+    }
+
+    function pomfretEnableCatalogLabels () {
+      pomfretCatalogLabelsAllowed = true
+      pomfretLoadCatalogLabels()
     }
 
     function pomfretSelId (sel) {
@@ -761,6 +784,10 @@
         } else {
           pomfretScheduleTraj()
         }
+        return
+      }
+      if (data.type === 'enable-catalog-labels') {
+        pomfretEnableCatalogLabels()
       }
     }
     try {
@@ -771,13 +798,14 @@
       })
     } catch (_) {}
 
-    /* Catalog Point labels appear once FOV is tight enough to hunt nebulae. */
+    /* Catalog Point labels appear once FOV is tight enough to hunt nebulae.
+     * Defer until after first tiles so survey-swap warmups (labels=0) never
+     * inject GeoJSON into a second live WASM alongside the still-visible engine. */
     try {
       core.change && core.change('fov', function () {
         try { pomfretRefreshCatalogLabels() } catch (_) {}
       })
     } catch (_) {}
-    pomfretLoadCatalogLabels()
 
     setTimeout(function () {
       try {

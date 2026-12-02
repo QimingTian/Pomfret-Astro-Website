@@ -87,6 +87,7 @@ import {
 import type { ExoplanetRow } from '@/lib/exoplanet/types'
 import { pickExoplanetRow } from '@/lib/remote/exoplanet'
 import {
+  buildExoplanetTimingMatchMap,
   filterExoplanetCatalog,
   type ExoplanetFilterId,
 } from '@/lib/exoplanet/filters'
@@ -655,9 +656,22 @@ export default function RemotePage() {
   )
   // Match variable-star: list is filter-only. Search box does not shrink the dropdown
   // (that previously left catalogQuery stuck after a pick → 0–1 options until select).
+  const exoplanetTimingMatchByName = useMemo(() => {
+    const needsTiming = exoplanetFilterSelection.some(
+      (id) => id === 'transit_tonight' || id === 'transit_this_week'
+    )
+    if (!needsTiming || sortedExoplanets.length === 0) return undefined
+    return buildExoplanetTimingMatchMap(sortedExoplanets, new Date(scheduleNowMs))
+  }, [sortedExoplanets, exoplanetFilterSelection, scheduleNowMs])
   const displayedExoplanets = useMemo(
-    () => filterExoplanetCatalog(sortedExoplanets, exoplanetFilterSelection),
-    [sortedExoplanets, exoplanetFilterSelection]
+    () =>
+      filterExoplanetCatalog(
+        sortedExoplanets,
+        exoplanetFilterSelection,
+        new Date(scheduleNowMs),
+        exoplanetTimingMatchByName
+      ),
+    [sortedExoplanets, exoplanetFilterSelection, scheduleNowMs, exoplanetTimingMatchByName]
   )
   const selectedExoplanet = useMemo(
     () => exoplanetCatalog.find((p) => p.name === exoplanetListSelection) ?? null,

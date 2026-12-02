@@ -1,6 +1,10 @@
 import { currentAltitudeDeg, MIN_ALTITUDE_DEG } from '@/lib/target-altitude'
 import { getTonightAstronomicalNightWindow } from '@/lib/sunrise-window'
 import { nextTransitMidMs } from '@/lib/exoplanet/timing'
+import {
+  nextExoplanetShootableNight,
+  type ExoplanetShootableNight,
+} from '@/lib/exoplanet/observability'
 import type { ExoplanetRow } from '@/lib/exoplanet/types'
 
 const DAY_MS = 86_400_000
@@ -127,16 +131,32 @@ export type ExoplanetTonightPreview =
       faint: number
       bright: number
       hasTransitTonight: boolean
+      /** When previewing a shootable night that is not calendar tonight. */
+      nightLabel: string | null
+      shootable: ExoplanetShootableNight | null
     }
   | { ok: false; reason: string }
 
-export function computeExoplanetTonightPreview(
+function nightChartLabel(shootable: ExoplanetShootableNight, nowMs: number): string | null {
+  const tonightDusk = getTonightAstronomicalNightWindow(new Date(nowMs)).astronomicalDuskUtc.getTime()
+  // Same astronomical evening as calendar tonight → keep the "Tonight" title.
+  if (Math.abs(shootable.astronomicalDuskMs - tonightDusk) < 30 * 60_000) return null
+  return new Date(shootable.midMs).toLocaleString([], {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
+}
+
+function buildNightPreview(
   planet: ExoplanetPreviewInput,
-  now: Date = new Date()
+  duskMs: number,
+  dawnMs: number,
+  midMs: number | null,
+  hasTransit: boolean,
+  nightLabel: string | null,
+  shootable: ExoplanetShootableNight | null
 ): ExoplanetTonightPreview {
-  const { astronomicalDuskUtc, astronomicalDawnUtc } = getTonightAstronomicalNightWindow(now)
-  const duskMs = astronomicalDuskUtc.getTime()
-  const dawnMs = astronomicalDawnUtc.getTime()
   if (!(dawnMs > duskMs)) {
     return { ok: false, reason: 'No usable astronomical night window for this date.' }
   }
@@ -146,40 +166,11 @@ export function computeExoplanetTonightPreview(
   const faint = outMag + delta
   const bright = outMag
   const periodDays = planet.periodDays
-  const transitMidJd = planet.transitMidJd
-  const hasEph =
-    periodDays != null &&
-    periodDays > 0 &&
-    transitMidJd != null &&
-    Number.isFinite(transitMidJd) &&
-    planet.transitDurationHours != null &&
-    planet.transitDurationHours > 0
-
-  const midMs = hasEph
-    ? nextTransitMidMs({
-        transitMidJd: transitMidJd!,
-        periodDays: periodDays!,
-        nowMs: duskMs,
-      })
-    : null
-
-  const durH = planet.transitDurationHours
-  const halfTransitMs =
-    durH != null && durH > 0 ? (durH * 3600 * 1000) / 2 : 0
-  // Only draw mag when the transit actually overlaps tonight — otherwise a flat
-  // out-of-transit line + fill band is misleading.
-  const hasTransitTonight =
-    midMs != null &&
-    halfTransitMs > 0 &&
-    midMs + halfTransitMs >= duskMs &&
-    midMs - halfTransitMs <= dawnMs
 
   const spanMs = dawnMs - duskMs
   const n = Math.min(2500, Math.max(200, Math.floor(spanMs / 60000)))
   const tMs: number[] = new Array(n)
   const altDeg: number[] = new Array(n)
-  // Always draw a mag track: transit dip when it falls tonight, otherwise a flat
-  // out-of-transit line (UI labels "(No Transit)" in that case).
   const mag: number[] | null =
     periodDays != null && periodDays > 0 ? new Array(n) : null
 
@@ -189,7 +180,7 @@ export function computeExoplanetTonightPreview(
     tMs[i] = ms
     altDeg[i] = currentAltitudeDeg(planet.raHours, planet.decDeg, new Date(ms))
     if (mag && periodDays != null) {
-      if (hasTransitTonight && midMs != null) {
+      if (hasTransit && midMs != null) {
         const phase = (ms - midMs) / (periodDays * DAY_MS)
         mag[i] = syntheticTransitMagnitude(
           phase,
@@ -217,6 +208,63 @@ export function computeExoplanetTonightPreview(
     dawnMs,
     faint,
     bright,
-    hasTransitTonight,
+    hasTransitTonight: hasTransit,
+    nightLabel,
+    shootable,
   }
+}
+
+/**
+ * Prefer the next fully shootable transit night within 7 days (full T−30…egress+10
+ * inside nautical night + altitude). Falls back to calendar tonight (may be No Transit).
+ */
+export function computeExoplanetTonightPreview(
+  planet: ExoplanetPreviewInput,
+  now: Date = new Date()
+): ExoplanetTonightPreview {
+  const shootable = nextExoplanetShootableNight(planet, now, 7)
+  if (shootable) {
+    return buildNightPreview(
+      planet,
+      shootable.astronomicalDuskMs,
+      shootable.astronomicalDawnMs,
+      shootable.midMs,
+      true,
+      nightChartLabel(shootable, now.getTime()),
+      shootable
+    )
+  }
+
+  const { astronomicalDuskUtc, astronomicalDawnUtc } = getTonightAstronomicalNightWindow(now)
+  const duskMs = astronomicalDuskUtc.getTime()
+  const dawnMs = astronomicalDawnUtc.getTime()
+
+  const periodDays = planet.periodDays
+  const transitMidJd = planet.transitMidJd
+  const hasEph =
+    periodDays != null &&
+    periodDays > 0 &&
+    transitMidJd != null &&
+    Number.isFinite(transitMidJd) &&
+    planet.transitDurationHours != null &&
+    planet.transitDurationHours > 0
+
+  const midMs = hasEph
+    ? nextTransitMidMs({
+        transitMidJd: transitMidJd!,
+        periodDays: periodDays!,
+        nowMs: duskMs,
+      })
+    : null
+
+  const durH = planet.transitDurationHours
+  const halfTransitMs =
+    durH != null && durH > 0 ? (durH * 3600 * 1000) / 2 : 0
+  const hasTransitTonight =
+    midMs != null &&
+    halfTransitMs > 0 &&
+    midMs + halfTransitMs >= duskMs &&
+    midMs - halfTransitMs <= dawnMs
+
+  return buildNightPreview(planet, duskMs, dawnMs, midMs, hasTransitTonight, null, null)
 }

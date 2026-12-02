@@ -295,8 +295,8 @@ export function ExoplanetPreviewCharts({ planet }: Props) {
         {night && night.ok && nightPaths ? (
           <div className="space-y-1">
             <p className="text-sm font-medium text-white">
-              Tonight
-              {!nightPaths.hasTransitTonight ? (
+              {night.ok && night.nightLabel ? night.nightLabel : 'Tonight'}
+              {night.ok && !nightPaths.hasTransitTonight ? (
                 <span className="text-red-400"> (No Transit)</span>
               ) : null}
             </p>

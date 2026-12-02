@@ -1,8 +1,17 @@
 import type { ExoplanetRow } from '@/lib/exoplanet/types'
 import { isFamousExoplanet } from '@/lib/exoplanet/famous'
+import {
+  exoplanetHasShootableTransitThisWeek,
+  exoplanetHasShootableTransitTonight,
+  exoplanetShootableOnNight,
+} from '@/lib/exoplanet/observability'
+
+const DAY_MS = 86_400_000
 
 export type ExoplanetFilterId =
   | 'famous'
+  | 'transit_tonight'
+  | 'transit_this_week'
   | 'depth_shallow'
   | 'depth_medium'
   | 'depth_deep'
@@ -15,6 +24,8 @@ export const EXOPLANET_FILTER_OPTIONS: ReadonlyArray<{
   label: string
 }> = [
   { value: 'famous', label: 'Famous' },
+  { value: 'transit_tonight', label: 'Transit Tonight' },
+  { value: 'transit_this_week', label: 'Transit This Week' },
   { value: 'depth_shallow', label: 'Depth: Shallow (<0.5%)' },
   { value: 'depth_medium', label: 'Depth: Medium (0.5–2%)' },
   { value: 'depth_deep', label: 'Depth: Deep (≥2%)' },
@@ -30,6 +41,8 @@ export const DEPTH_FILTER_IDS: ExoplanetFilterId[] = [
 ]
 
 export const DURATION_FILTER_IDS: ExoplanetFilterId[] = ['dur_short', 'dur_mid', 'dur_long']
+
+export const TIMING_FILTER_IDS: ExoplanetFilterId[] = ['transit_tonight', 'transit_this_week']
 
 function hasCategory(row: ExoplanetRow, id: ExoplanetFilterId): boolean {
   return (row.categories ?? []).includes(id)
@@ -60,25 +73,83 @@ export function rowMatchesDurationFilter(row: ExoplanetRow, filter: ExoplanetFil
   return durationBucket(row.transitDurationHours) === filter
 }
 
-export function rowMatchesFilter(row: ExoplanetRow, filter: ExoplanetFilterId): boolean {
+export function rowMatchesTimingFilter(
+  row: ExoplanetRow,
+  filter: ExoplanetFilterId,
+  now = new Date()
+): boolean {
+  if (filter === 'transit_tonight') return exoplanetHasShootableTransitTonight(row, now)
+  if (filter === 'transit_this_week') return exoplanetHasShootableTransitThisWeek(row, now)
+  return false
+}
+
+export function rowMatchesFilter(
+  row: ExoplanetRow,
+  filter: ExoplanetFilterId,
+  now = new Date()
+): boolean {
   if (filter === 'famous') return hasCategory(row, 'famous') || isFamousExoplanet(row.name)
+  if (TIMING_FILTER_IDS.includes(filter)) return rowMatchesTimingFilter(row, filter, now)
   if (DEPTH_FILTER_IDS.includes(filter)) return rowMatchesDepthFilter(row, filter)
   if (DURATION_FILTER_IDS.includes(filter)) return rowMatchesDurationFilter(row, filter)
   return false
 }
 
+export type ExoplanetTimingMatch = {
+  tonight: boolean
+  thisWeek: boolean
+}
+
+/** Precompute timing filters once per catalog refresh (avoid N×altitude scans per keystroke). */
+export function buildExoplanetTimingMatchMap(
+  rows: ExoplanetRow[],
+  now = new Date()
+): Map<string, ExoplanetTimingMatch> {
+  const out = new Map<string, ExoplanetTimingMatch>()
+  const nowMs = now.getTime()
+  for (const row of rows) {
+    const tonight = exoplanetShootableOnNight(row, now, nowMs) != null
+    let thisWeek = tonight
+    if (!thisWeek) {
+      for (let d = 1; d < 7; d++) {
+        if (exoplanetShootableOnNight(row, new Date(nowMs + d * DAY_MS), nowMs)) {
+          thisWeek = true
+          break
+        }
+      }
+    }
+    out.set(row.name, { tonight, thisWeek })
+  }
+  return out
+}
+
 export function filterExoplanetCatalog(
   rows: ExoplanetRow[],
-  selected: ExoplanetFilterId[]
+  selected: ExoplanetFilterId[],
+  now = new Date(),
+  timingMatchByName?: Map<string, ExoplanetTimingMatch>
 ): ExoplanetRow[] {
   if (selected.length === 0) return rows
   const selectedSet = new Set(selected)
   const depthSelected = DEPTH_FILTER_IDS.filter((id) => selectedSet.has(id))
   const durSelected = DURATION_FILTER_IDS.filter((id) => selectedSet.has(id))
+  const timingSelected = TIMING_FILTER_IDS.filter((id) => selectedSet.has(id))
 
   let filtered = rows
   if (selectedSet.has('famous')) {
-    filtered = filtered.filter((s) => rowMatchesFilter(s, 'famous'))
+    filtered = filtered.filter((s) => rowMatchesFilter(s, 'famous', now))
+  }
+  if (timingSelected.length > 0) {
+    filtered = filtered.filter((s) =>
+      timingSelected.some((f) => {
+        const cached = timingMatchByName?.get(s.name)
+        if (cached) {
+          if (f === 'transit_tonight') return cached.tonight
+          if (f === 'transit_this_week') return cached.thisWeek
+        }
+        return rowMatchesTimingFilter(s, f, now)
+      })
+    )
   }
   if (depthSelected.length > 0) {
     filtered = filtered.filter((s) => depthSelected.some((f) => rowMatchesDepthFilter(s, f)))

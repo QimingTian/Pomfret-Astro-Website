@@ -253,6 +253,8 @@ export default function PlanPage() {
   const [activeViewerSlot, setActiveViewerSlot] = useState(0)
   const activeViewerSlotRef = useRef(0)
   const pendingViewerSlotRef = useRef<number | null>(null)
+  /** React state mirror of pendingViewerSlotRef so survey controls disable across renders. */
+  const [surveySwapPending, setSurveySwapPending] = useState(false)
   const viewerSlotRefs = useRef<[HTMLIFrameElement | null, HTMLIFrameElement | null]>([null, null])
   const viewerEpochRef = useRef(0)
   const restoreLayersRef = useRef<Record<LayerKey, boolean> | null>(null)
@@ -335,6 +337,7 @@ export default function PlanPage() {
         const nextFrame = viewerSlotRefs.current[slot]
         if (!nextFrame || ev.source !== nextFrame.contentWindow) return
         pendingViewerSlotRef.current = null
+        setSurveySwapPending(false)
         activeViewerSlotRef.current = slot
         iframeRef.current = nextFrame
         setActiveViewerSlot(slot)
@@ -632,63 +635,67 @@ export default function PlanPage() {
     if (!stelReady) return
     let rafId = 0
     const tick = () => {
-      const d = liveSkyDepsRef.current
-      let next: LiveSkyInfo
-      if (d.planMode !== 'framing') {
-        next = { kind: 'view', center: d.getViewCenterRaDec() }
-      } else if (d.customMosaic) {
-        const dragging = d.customPanelDragRef.current
-        next = {
-          kind: 'mosaic',
-          panels: d.customPanels.map((p) => {
-            // Labels: live engine coords from screenDelta while dragging; stored RA when idle.
-            if (dragging && dragging.panelId === p.id) {
-              const coords =
-                d.panelCoordsFromScreenOffset(dragging.x, dragging.y, {
-                  raHours: p.raHours,
-                  decDeg: p.decDeg,
-                }) ?? { raHours: p.raHours, decDeg: p.decDeg }
-              return { id: p.id, name: p.name || `Panel ${p.id}`, center: coords }
-            }
-            return {
+      try {
+        const d = liveSkyDepsRef.current
+        let next: LiveSkyInfo
+        if (d.planMode !== 'framing') {
+          next = { kind: 'view', center: d.getViewCenterRaDec() }
+        } else if (d.customMosaic) {
+          const dragging = d.customPanelDragRef.current
+          next = {
+            kind: 'mosaic',
+            panels: d.customPanels.map((p) => {
+              // Labels: live engine coords from screenDelta while dragging; stored RA when idle.
+              if (dragging && dragging.panelId === p.id) {
+                const coords =
+                  d.panelCoordsFromScreenOffset(dragging.x, dragging.y, {
+                    raHours: p.raHours,
+                    decDeg: p.decDeg,
+                  }) ?? { raHours: p.raHours, decDeg: p.decDeg }
+                return { id: p.id, name: p.name || `Panel ${p.id}`, center: coords }
+              }
+              return {
+                id: p.id,
+                name: p.name || `Panel ${p.id}`,
+                center: { raHours: p.raHours, decDeg: p.decDeg },
+              }
+            }),
+          }
+        } else if (d.framingUsePanelOverlays) {
+          const panels = d.frameDragRef.current.active
+            ? d.getGridDisplayPanels()
+            : d.framingPanels
+          next = {
+            kind: 'mosaic',
+            panels: panels.map((p) => ({
               id: p.id,
               name: p.name || `Panel ${p.id}`,
               center: { raHours: p.raHours, decDeg: p.decDeg },
-            }
-          }),
+            })),
+          }
+        } else {
+          const offset = d.frameOffsetRef.current
+          const atViewCenter = !offset || Math.hypot(offset.x, offset.y) < 0.5
+          next = {
+            kind: 'frame',
+            center: d.frameDragRef.current.active
+              ? (d.getGridScreenSkyCenter() ?? d.getViewCenterRaDec())
+              : atViewCenter
+                ? d.getViewCenterRaDec()
+                : (d.boresightRef.current ?? d.getViewCenterRaDec()),
+          }
         }
-      } else if (d.framingUsePanelOverlays) {
-        const panels = d.frameDragRef.current.active
-          ? d.getGridDisplayPanels()
-          : d.framingPanels
-        next = {
-          kind: 'mosaic',
-          panels: panels.map((p) => ({
-            id: p.id,
-            name: p.name || `Panel ${p.id}`,
-            center: { raHours: p.raHours, decDeg: p.decDeg },
-          })),
-        }
-      } else {
-        const offset = d.frameOffsetRef.current
-        const atViewCenter = !offset || Math.hypot(offset.x, offset.y) < 0.5
-        next = {
-          kind: 'frame',
-          center: d.frameDragRef.current.active
-            ? (d.getGridScreenSkyCenter() ?? d.getViewCenterRaDec())
-            : atViewCenter
-              ? d.getViewCenterRaDec()
-              : (d.boresightRef.current ?? d.getViewCenterRaDec()),
-        }
-      }
 
-      const key =
-        next.kind === 'mosaic'
-          ? `m:${next.panels.map((p) => `${p.id}:${p.center.raHours.toFixed(5)}:${p.center.decDeg.toFixed(4)}`).join('|')}`
-          : `${next.kind}:${next.center ? `${next.center.raHours.toFixed(5)}:${next.center.decDeg.toFixed(4)}` : 'null'}`
-      if (key !== liveSkyInfoKeyRef.current) {
-        liveSkyInfoKeyRef.current = key
-        setLiveSkyInfo(next)
+        const key =
+          next.kind === 'mosaic'
+            ? `m:${next.panels.map((p) => `${p.id}:${p.center.raHours.toFixed(5)}:${p.center.decDeg.toFixed(4)}`).join('|')}`
+            : `${next.kind}:${next.center ? `${next.center.raHours.toFixed(5)}:${next.center.decDeg.toFixed(4)}` : 'null'}`
+        if (key !== liveSkyInfoKeyRef.current) {
+          liveSkyInfoKeyRef.current = key
+          setLiveSkyInfo(next)
+        }
+      } catch {
+        /* Ignore engine teardown races while a survey swap destroys the old WASM. */
       }
       rafId = window.requestAnimationFrame(tick)
     }
@@ -1076,6 +1083,9 @@ export default function PlanPage() {
     setSelectionInfo(null)
     const nextSlot = 1 - activeViewerSlotRef.current
     pendingViewerSlotRef.current = nextSlot
+    // Pause parent RAF/overlays before the dual-iframe swap tears down WASM.
+    setSurveySwapPending(true)
+    setStelReady(false)
     setViewerSources((prev) => {
       const next: [ViewerSource | null, ViewerSource | null] = [...prev]
       next[nextSlot] = { survey, epoch, siteKey: currentSiteKey, position, layers: nextLayers }
@@ -1355,7 +1365,7 @@ export default function PlanPage() {
           <div className="relative h-[72vh] min-h-[520px] w-full">
             {viewerSources.map((source, slot) => source ? (
               <iframe
-                key={slot}
+                key={`${slot}-${source.epoch}-${source.survey}`}
                 ref={(node) => {
                   viewerSlotRefs.current[slot] = node
                   if (slot === activeViewerSlotRef.current) iframeRef.current = node
@@ -1411,7 +1421,7 @@ export default function PlanPage() {
               </button>
               <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
                 <PlanModeSwitch mode={planMode} onChange={setPlanMode} disabled={!stelReady} />
-                <PlanSurveySwitch mode={surveyMode} onChange={selectSurvey} disabled={!stelReady || pendingViewerSlotRef.current !== null} />
+                <PlanSurveySwitch mode={surveyMode} onChange={selectSurvey} disabled={!stelReady || surveySwapPending} />
               </div>
               <button
                 type="button"

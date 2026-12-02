@@ -148,6 +148,7 @@ export function useCameraFrameOverlay({
     if (!profile || !stelReady) return
     let rafId = 0
     const tick = () => {
+      try {
       const iframe = iframeRef.current
       const stel = getStel()
       const fov = stel?.core?.fov
@@ -274,6 +275,9 @@ export function useCameraFrameOverlay({
             applyFrameTransform(el, profile, scale, mosaicCenterScreen, rotDeg)
           }
         }
+      }
+      } catch {
+        /* Engine may be mid survey-swap / iframe teardown. */
       }
       rafId = window.requestAnimationFrame(tick)
     }

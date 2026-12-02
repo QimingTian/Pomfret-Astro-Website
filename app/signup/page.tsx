@@ -91,13 +91,13 @@ function SignUpForm() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#09090a]">
-      <div className="flex flex-1 items-center justify-center px-4 py-10">
+      <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className={authPanelClass}>
           <p className="mb-2 text-center text-lg font-semibold text-white">Pomfret Astro</p>
           <p className="mb-8 text-center text-xl font-semibold sm:text-2xl">Create An Account</p>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-6 sm:grid-cols-2">
               <div>
                 <label htmlFor={`${id}-first`} className={authLabelClass}>
                   First name
@@ -126,93 +126,90 @@ function SignUpForm() {
                   className={authLineInputClass}
                 />
               </div>
-            <div className="sm:col-span-2 lg:col-span-1">
-              <label htmlFor={`${id}-username`} className={authLabelClass}>
-                Username
-              </label>
-              <input
-                id={`${id}-username`}
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-                required
-                className={authLineInputClass}
-              />
+              <div>
+                <label htmlFor={`${id}-username`} className={authLabelClass}>
+                  Username
+                </label>
+                <input
+                  id={`${id}-username`}
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                  required
+                  className={authLineInputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${id}-email`} className={authLabelClass}>
+                  Email
+                </label>
+                <input
+                  id={`${id}-email`}
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  required
+                  className={authLineInputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${id}-password`} className={authLabelClass}>
+                  Password (8+ characters)
+                </label>
+                <input
+                  id={`${id}-password`}
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  className={authLineInputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${id}-confirm-password`} className={authLabelClass}>
+                  Confirm password
+                </label>
+                <input
+                  id={`${id}-confirm-password`}
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  className={authLineInputClass}
+                />
+              </div>
             </div>
+
+            <SignupAffiliationPicker
+              idPrefix={id}
+              value={affiliation}
+              onChange={setAffiliation}
+            />
+
+            {error ? <p className="text-center text-sm text-white">{error}</p> : null}
+
+            <div className="flex justify-center">
+              <button type="submit" disabled={submitting || !canSubmit} className={authPrimaryButtonClass}>
+                {submitting ? 'Creating account…' : 'Sign Up'}
+              </button>
+            </div>
+          </form>
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <p className="text-sm text-white">Already have an account?</p>
+            <Link
+              href={`/login?next=${encodeURIComponent(nextPath)}`}
+              className={authSecondaryButtonClass}
+            >
+              Log In
+            </Link>
           </div>
-
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label htmlFor={`${id}-email`} className={authLabelClass}>
-                Email
-              </label>
-              <input
-                id={`${id}-email`}
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                required
-                className={authLineInputClass}
-              />
-            </div>
-            <div>
-              <label htmlFor={`${id}-password`} className={authLabelClass}>
-                Password (8+ characters)
-              </label>
-              <input
-                id={`${id}-password`}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="new-password"
-                required
-                minLength={8}
-                className={authLineInputClass}
-              />
-            </div>
-            <div>
-              <label htmlFor={`${id}-confirm-password`} className={authLabelClass}>
-                Confirm password
-              </label>
-              <input
-                id={`${id}-confirm-password`}
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                autoComplete="new-password"
-                required
-                minLength={8}
-                className={authLineInputClass}
-              />
-            </div>
-          </div>
-
-          <SignupAffiliationPicker
-            idPrefix={id}
-            value={affiliation}
-            onChange={setAffiliation}
-          />
-
-          {error ? <p className="text-center text-sm text-white">{error}</p> : null}
-
-          <div className="flex justify-center">
-            <button type="submit" disabled={submitting || !canSubmit} className={authPrimaryButtonClass}>
-              {submitting ? 'Creating account…' : 'Sign Up'}
-            </button>
-          </div>
-        </form>
-
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <p className="text-sm text-white">Already have an account?</p>
-          <Link
-            href={`/login?next=${encodeURIComponent(nextPath)}`}
-            className={authSecondaryButtonClass}
-          >
-            Log In
-          </Link>
-        </div>
         </div>
       </div>
       <SiteCopyrightFooter compact tone="onDark" />

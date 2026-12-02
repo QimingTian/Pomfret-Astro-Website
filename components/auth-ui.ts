@@ -13,4 +13,4 @@ export const authSecondaryButtonClass =
 
 export const authPageClass = 'min-h-screen flex items-center justify-center bg-[#09090a]'
 
-export const authPanelClass = 'mx-auto w-full max-w-3xl px-8 py-10 text-white'
+export const authPanelClass = 'mx-auto w-full px-6 py-10 text-white sm:px-10'

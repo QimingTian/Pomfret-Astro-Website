@@ -11,7 +11,19 @@ import {
 } from '@/lib/variable-star/filters'
 import type { MosaicDraft } from '@/lib/mosaic/framing-rectangle'
 import { VariableStarPreviewCharts, type VariableStarChartStar } from '@/app/dashboard/remote/variable-star-preview-charts'
+import { ExoplanetPreviewCharts } from '@/app/dashboard/remote/exoplanet-preview-charts'
 import { formatDurationShort } from '@/lib/remote/format'
+import { VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT } from '@/lib/imaging/nina/variable-star-frame-interval'
+import type { ExoplanetRow } from '@/lib/exoplanet/types'
+import {
+  EXOPLANET_FILTER_OPTIONS,
+  type ExoplanetFilterId,
+} from '@/lib/exoplanet/filters'
+import {
+  EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT,
+  exoplanetFrameIntervalLabel,
+} from '@/lib/exoplanet/frame-interval'
+import { exoplanetEstimatedDurationSeconds } from '@/lib/exoplanet/timing'
 import type { FilterPlanFormRow } from '@/lib/remote/mosaic-form'
 import { statusLabel, type ObservatoryStatus } from '@/lib/remote/ui-status'
 import {
@@ -37,7 +49,7 @@ const FILTER_OPTIONS = [
   { value: 'O', label: 'Oxygen' },
 ] as const
 
-type ImagingSessionTypeUi = 'dso' | 'variable_star' | 'asteroid_occultation'
+type ImagingSessionTypeUi = 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
 
 function occultationOptionLabel(event: OccultationEvent): string {
   const utc = Number.isFinite(Date.parse(event.eventIso)) ? new Date(event.eventIso).toISOString().slice(11, 16) : event.eventIso
@@ -130,6 +142,26 @@ export type RemoteSessionFormProps = {
   setCatalogLookupResult: Dispatch<SetStateAction<ResolvedCatalogObject | null>>
   variableStarBlockHours: number
   setVariableStarBlockHours: Dispatch<SetStateAction<number>>
+  variableStarFrameIntervalMinutes: number
+  setVariableStarFrameIntervalMinutes: (minutes: number) => void
+  variableStarFrameIntervalOptions: readonly number[]
+  exoplanetCatalog: ExoplanetRow[]
+  exoplanetCatalogLoading: boolean
+  exoplanetCatalogError: string | null
+  exoplanetListSelection: string
+  setExoplanetListSelection: Dispatch<SetStateAction<string>>
+  exoplanetFilterSelection: ExoplanetFilterId[]
+  setExoplanetFilterSelection: Dispatch<SetStateAction<ExoplanetFilterId[]>>
+  exoplanetFilterDropdownRef: Ref<HTMLDivElement>
+  exoplanetFilterDropdownOpen: boolean
+  setExoplanetFilterDropdownOpen: Dispatch<SetStateAction<boolean>>
+  exoplanetFilterKey: string
+  displayedExoplanets: ExoplanetRow[]
+  applyExoplanetCatalogRow: (row: ExoplanetRow) => void
+  selectedExoplanet: ExoplanetRow | null
+  frameIntervalSeconds: number
+  setFrameIntervalSeconds: (seconds: number) => void
+  exoplanetFrameIntervalOptions: readonly number[]
   editingSessionId: string | null
   setEditingSessionId: Dispatch<SetStateAction<string | null>>
   requestName: string
@@ -238,6 +270,26 @@ export function RemoteSessionForm({
   setCatalogLookupResult,
   variableStarBlockHours,
   setVariableStarBlockHours,
+  variableStarFrameIntervalMinutes,
+  setVariableStarFrameIntervalMinutes,
+  variableStarFrameIntervalOptions,
+  exoplanetCatalog,
+  exoplanetCatalogLoading,
+  exoplanetCatalogError,
+  exoplanetListSelection,
+  setExoplanetListSelection,
+  exoplanetFilterSelection,
+  setExoplanetFilterSelection,
+  exoplanetFilterDropdownRef,
+  exoplanetFilterDropdownOpen,
+  setExoplanetFilterDropdownOpen,
+  exoplanetFilterKey,
+  displayedExoplanets,
+  applyExoplanetCatalogRow,
+  selectedExoplanet,
+  frameIntervalSeconds,
+  setFrameIntervalSeconds,
+  exoplanetFrameIntervalOptions,
   editingSessionId,
   setEditingSessionId,
   requestName,
@@ -441,6 +493,7 @@ export function RemoteSessionForm({
                   setCatalogLookupError(null)
                   setCatalogLookupResult(null)
                   setVariableStarBlockHours(1)
+                  setVariableStarFrameIntervalMinutes(VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT)
                 }}
                 className={sessionType === 'dso' ? glassPillToggleActiveMd : glassPillToggleIdleMd}
               >
@@ -472,10 +525,44 @@ export function RemoteSessionForm({
                   setOutputMode('raw_zip')
                   setFilterPlans([{ filterName: 'G', count: '10', exposureSeconds: '60' }])
                   setVariableStarBlockHours(1)
+                  setVariableStarFrameIntervalMinutes(VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT)
                 }}
                 className={sessionType === 'variable_star' ? glassPillToggleActiveMd : glassPillToggleIdleMd}
               >
                 Variable Star
+              </button>
+              <button
+                type="button"
+                aria-pressed={sessionType === 'exoplanet'}
+                onClick={() => {
+                  setEditingSessionId(null)
+                  setRequestName('')
+                  setRaHourPart('')
+                  setRaMinutePart('')
+                  setRaSecondPart('')
+                  setDecSign('+')
+                  setDecDegreePart('')
+                  setDecMinutePart('')
+                  setDecSecondPart('')
+                  setSessionPassword('')
+                  setCatalogQuery('')
+                  setCatalogLookupResult(null)
+                  setCatalogLookupError(null)
+                  setVariableStarPreviewStar(null)
+                  setVariableStarLastFoundName(null)
+                  setVariableStarLastFoundSource(null)
+                  setVariableStarListSelection('')
+                  setVariableStarFilterSelection([])
+                  setExoplanetListSelection('')
+                  setExoplanetFilterSelection([])
+                  setSessionType('exoplanet')
+                  setOutputMode('raw_zip')
+                  setFilterPlans([{ filterName: 'G', count: '10', exposureSeconds: '60' }])
+                  setFrameIntervalSeconds(EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT)
+                }}
+                className={sessionType === 'exoplanet' ? glassPillToggleActiveMd : glassPillToggleIdleMd}
+              >
+                Exoplanet
               </button>
             </div>
             </div>
@@ -527,9 +614,11 @@ export function RemoteSessionForm({
               placeholder={
                 sessionType === 'variable_star'
                   ? 'e.g. AW UMa Session 1'
-                  : sessionType === 'asteroid_occultation'
-                    ? 'e.g. (704) Interamnia occultation'
-                    : 'e.g. M31 LRGB Session 1'
+                  : sessionType === 'exoplanet'
+                    ? 'e.g. HD 189733 b transit'
+                    : sessionType === 'asteroid_occultation'
+                      ? 'e.g. (704) Interamnia occultation'
+                      : 'e.g. M31 LRGB Session 1'
               }
               className="w-full rounded-full border border-gray-300 dark:border-gray-600 bg-transparent dark:bg-transparent px-3 py-2 text-sm"
             />
@@ -669,6 +758,106 @@ export function RemoteSessionForm({
                   </label>
                 </div>
                 <VariableStarPreviewCharts star={variableStarPreviewStar} />
+              </div>
+            ) : sessionType === 'exoplanet' ? (
+              <div className="space-y-4">
+                {exoplanetCatalogLoading && (
+                  <p className="text-xs text-gray-400">Loading exoplanet catalog…</p>
+                )}
+                {exoplanetCatalogError && !exoplanetCatalogLoading && (
+                  <p className="text-xs text-red-400">{exoplanetCatalogError}</p>
+                )}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <label className="block w-full space-y-1">
+                    <span className="text-sm font-medium text-white">Star Filter</span>
+                    <div className="relative" ref={exoplanetFilterDropdownRef}>
+                      <button
+                        type="button"
+                        onClick={() => setExoplanetFilterDropdownOpen((o) => !o)}
+                        className={`box-border flex h-10 w-full items-center justify-center rounded-full border border-gray-300 bg-transparent px-3 py-2 text-sm leading-normal dark:border-gray-600 ${
+                          exoplanetFilterSelection.length === 0 ? 'text-gray-400' : 'text-white'
+                        }`}
+                      >
+                        {exoplanetFilterSelection.length === 0
+                          ? '-- Select Filter --'
+                          : `${exoplanetFilterSelection.length} Filter${exoplanetFilterSelection.length > 1 ? 's' : ''} Selected`}
+                      </button>
+                      {exoplanetFilterDropdownOpen && (
+                        <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-2xl border border-gray-300 bg-[#151616] p-2 text-sm dark:border-gray-600">
+                          {EXOPLANET_FILTER_OPTIONS.map((option) => {
+                            const checked = exoplanetFilterSelection.includes(option.value)
+                            return (
+                              <label
+                                key={option.value}
+                                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-white hover:bg-white/5"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    setExoplanetFilterSelection((prev) =>
+                                      e.target.checked
+                                        ? [...prev, option.value]
+                                        : prev.filter((x) => x !== option.value)
+                                    )
+                                  }}
+                                  className="h-4 w-4 accent-gray-300"
+                                />
+                                <span>{option.label}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </label>
+                  <label className="block w-full space-y-1">
+                    <span className="text-sm font-medium text-white">Planet List</span>
+                    <select
+                      key={exoplanetFilterKey}
+                      value={exoplanetListSelection}
+                      disabled={exoplanetCatalogLoading || displayedExoplanets.length === 0}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setExoplanetListSelection(v)
+                        const row = exoplanetCatalog.find((p) => p.name === v)
+                        if (row) applyExoplanetCatalogRow(row)
+                      }}
+                      className={`box-border h-10 w-full appearance-none rounded-full border border-gray-300 dark:border-gray-600 bg-[#151616] px-3 py-2 text-center text-sm leading-normal ${
+                        exoplanetListSelection ? 'text-white' : 'text-gray-400'
+                      }`}
+                      style={{ textAlignLast: 'center' }}
+                    >
+                      <option value="" className="text-center text-gray-400">
+                        -- Select A Planet --
+                      </option>
+                      {displayedExoplanets.map((p) => (
+                        <option key={p.name} value={p.name} className="text-center text-gray-300">
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block w-full space-y-1">
+                    <span className="text-sm font-medium text-white">Search A Planet</span>
+                    <input
+                      type="text"
+                      value={catalogQuery}
+                      onChange={(e) => {
+                        setCatalogQuery(e.target.value)
+                        setExoplanetListSelection('')
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return
+                        e.preventDefault()
+                        void handleCatalogLookup()
+                      }}
+                      placeholder="e.g. HD 189733 b"
+                      className="box-border h-10 w-full rounded-full border border-gray-300 dark:border-gray-600 bg-transparent px-3 py-2 text-sm leading-normal dark:bg-transparent"
+                    />
+                  </label>
+                </div>
+                <ExoplanetPreviewCharts planet={selectedExoplanet} />
               </div>
             ) : (
               <div className="space-y-3">
@@ -816,38 +1005,78 @@ export function RemoteSessionForm({
               />
             </div>
           </div>
-          {sessionType === 'variable_star' && variableStarDurationPick && (
+          {sessionType === 'exoplanet' && (
             <div className="sm:col-span-2 grid gap-2">
-              <span className="text-sm font-medium text-white">Session duration</span>
+              <span className="text-sm font-medium text-white">Frame interval</span>
               <div className="grid w-full grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] items-center gap-2">
-                {variableStarDurationPick.allOptions.map((h) => {
-                  const halfStepsForH = Math.round(h * 2)
-                  const enabled =
-                    variableStarDurationPick.coordsOk && halfStepsForH <= variableStarDurationPick.starHalfSteps
-                  const selected = enabled && variableStarBlockHours === h
-                  const pill = selected
-                    ? glassPillToggleActive
-                    : enabled
-                      ? glassPillToggleIdle
-                      : glassPillToggleDisabledMd
+                {exoplanetFrameIntervalOptions.map((s) => {
+                  const selected = frameIntervalSeconds === s
                   return (
                     <button
-                      key={h}
+                      key={s}
                       type="button"
-                      disabled={!enabled}
-                      aria-disabled={!enabled}
-                      onClick={() => {
-                        if (enabled) {
-                          setVariableStarBlockHours(h)
-                          setVariableStarDurationUserSelected(true)
-                        }
-                      }}
-                      className={`${pill} h-9 w-full whitespace-nowrap`}
+                      onClick={() => setFrameIntervalSeconds(s)}
+                      className={`${selected ? glassPillToggleActive : glassPillToggleIdle} h-9 w-full whitespace-nowrap`}
                     >
-                      {`${h} h`}
+                      {exoplanetFrameIntervalLabel(s)}
                     </button>
                   )
                 })}
+              </div>
+            </div>
+          )}
+          {sessionType === 'variable_star' && variableStarDurationPick && (
+            <div className="sm:col-span-2 grid gap-4">
+              <div className="grid gap-2">
+                <span className="text-sm font-medium text-white">Session duration</span>
+                <div className="grid w-full grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] items-center gap-2">
+                  {variableStarDurationPick.allOptions.map((h) => {
+                    const halfStepsForH = Math.round(h * 2)
+                    const enabled =
+                      variableStarDurationPick.coordsOk && halfStepsForH <= variableStarDurationPick.starHalfSteps
+                    const selected = enabled && variableStarBlockHours === h
+                    const pill = selected
+                      ? glassPillToggleActive
+                      : enabled
+                        ? glassPillToggleIdle
+                        : glassPillToggleDisabledMd
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        disabled={!enabled}
+                        aria-disabled={!enabled}
+                        onClick={() => {
+                          if (enabled) {
+                            setVariableStarBlockHours(h)
+                            setVariableStarDurationUserSelected(true)
+                          }
+                        }}
+                        className={`${pill} h-9 w-full whitespace-nowrap`}
+                      >
+                        {`${h} h`}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <span className="text-sm font-medium text-white">Frame interval</span>
+                <div className="grid w-full grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] items-center gap-2">
+                  {variableStarFrameIntervalOptions.map((m) => {
+                    const selected = variableStarFrameIntervalMinutes === m
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setVariableStarFrameIntervalMinutes(m)}
+                        className={`${selected ? glassPillToggleActive : glassPillToggleIdle} h-9 w-full whitespace-nowrap`}
+                      >
+                        {`${m} min`}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           )}
@@ -1058,6 +1287,12 @@ export function RemoteSessionForm({
               ? variableStarEstimatedDurationPreviewSeconds == null
                 ? '--'
                 : formatDurationShort(variableStarEstimatedDurationPreviewSeconds)
+              : sessionType === 'exoplanet'
+                ? selectedExoplanet
+                  ? formatDurationShort(
+                      exoplanetEstimatedDurationSeconds(selectedExoplanet.transitDurationHours ?? 2)
+                    )
+                  : '--'
               : sessionType === 'asteroid_occultation'
                 ? (() => {
                     const selected = occultationEvents.find((event) => event.id === selectedOccultationId)

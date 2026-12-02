@@ -48,7 +48,7 @@ export type RemoteModalQueueItem = {
   downloadPath?: string
   hasPreview?: boolean
   previewPath?: string
-  sessionType?: 'dso' | 'variable_star' | 'asteroid_occultation'
+  sessionType?: 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
   variableStarAmplitudeMag?: number | null
   failedAt?: string | null
   scheduleStripNightKey?: string | null

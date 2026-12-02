@@ -26,11 +26,37 @@ export const DASHBOARD_ABOUT_LINKS = [
   { href: '/dashboard/contact', label: 'Team' },
 ] as const
 
-export const DASHBOARD_TOOL_LINKS = [
+/** Site-scoped imaging tools — require an observatory selection. */
+export const DASHBOARD_SITE_TOOL_LINKS = [
   { href: '/dashboard/weather', label: 'Weather' },
   { href: '/dashboard/plan', label: 'Plan' },
   { href: '/dashboard/remote', label: 'Remote' },
 ] as const
+
+/**
+ * Documentation handbook — kept in-repo but temporarily hidden from Tools
+ * while the prose is revised locally. Re-add to DASHBOARD_TOOL_LINKS / mobile nav when ready.
+ */
+export const DASHBOARD_DOCS_TOOL_LINK = {
+  href: '/dashboard/documentation',
+  label: 'Documentation',
+} as const
+
+/** Tools flyout entries (site-scoped only while Documentation is hidden). */
+export const DASHBOARD_TOOL_LINKS = [...DASHBOARD_SITE_TOOL_LINKS] as const
+
+export function isDashboardDocumentationPath(pathname: string | null | undefined): boolean {
+  return !!pathname && pathname.startsWith('/dashboard/documentation')
+}
+
+export function isDashboardSiteToolPath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false
+  return DASHBOARD_SITE_TOOL_LINKS.some((item) =>
+    item.href === '/dashboard/remote'
+      ? pathname.startsWith('/dashboard/remote')
+      : pathname === item.href
+  )
+}
 
 type HeaderMenuId = 'about' | 'site' | 'tools'
 
@@ -72,12 +98,7 @@ export function ObservatorySiteMenuProvider({ children }: { children: ReactNode 
     pathname === '/dashboard' ||
     DASHBOARD_ABOUT_LINKS.some((item) => pathname === item.href)
   const toolsActive =
-    hasSite &&
-    DASHBOARD_TOOL_LINKS.some((item) =>
-      item.href === '/dashboard/remote'
-        ? pathname.startsWith('/dashboard/remote')
-        : pathname === item.href
-    )
+    isDashboardDocumentationPath(pathname) || (hasSite && isDashboardSiteToolPath(pathname))
 
   const cancelClose = useCallback(() => {
     if (closeTimer.current) {
@@ -358,9 +379,9 @@ export function DashboardToolsTrigger() {
         <span>Tools</span>
       </button>
       <HeaderFlyoutPanel open={open} listId={toolsListId} label="Tools" role="menu">
-        {hasSite ? (
-          <HeaderFlyoutList>
-            {DASHBOARD_TOOL_LINKS.map((item) => {
+        <HeaderFlyoutList>
+          {hasSite ? (
+            DASHBOARD_SITE_TOOL_LINKS.map((item) => {
               const selected =
                 item.href === '/dashboard/remote'
                   ? pathname.startsWith('/dashboard/remote')
@@ -377,13 +398,15 @@ export function DashboardToolsTrigger() {
                   </Link>
                 </li>
               )
-            })}
-          </HeaderFlyoutList>
-        ) : (
-          <p className="max-w-[12rem] px-3 py-2 text-left text-sm leading-snug tracking-wide text-apple-dark/70 dark:text-[#eee9dc]/70">
-            Please Choose An Observatory First.
-          </p>
-        )}
+            })
+          ) : (
+            <li>
+              <p className="max-w-[14rem] px-3 py-2 text-left text-sm leading-snug tracking-wide text-apple-dark/70 dark:text-[#eee9dc]/70">
+                Choose an observatory for Weather, Plan, and Remote.
+              </p>
+            </li>
+          )}
+        </HeaderFlyoutList>
       </HeaderFlyoutPanel>
     </HeaderFlyoutAnchor>
   )

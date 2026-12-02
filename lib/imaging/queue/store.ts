@@ -4,6 +4,17 @@ import path from 'path'
 import { buildNinaSequenceJson } from '@/lib/build-nina-sequence-json'
 import { variableStarTargetAduFromAmplitude } from '@/lib/imaging/nina/variable-star-target-adu'
 import {
+  resolveVariableStarFrameIntervalMinutes,
+  type VariableStarFrameIntervalMinutes,
+} from '@/lib/imaging/nina/variable-star-frame-interval'
+import { exoplanetTargetAduFromDepthPct } from '@/lib/imaging/nina/exoplanet-target-adu'
+import {
+  parseExoplanetEphemerisInput,
+  type ExoplanetQueueEphemeris,
+} from '@/lib/exoplanet/submission'
+import type { ExoplanetFrameIntervalSeconds } from '@/lib/exoplanet/frame-interval'
+import { usesVariableStarSequenceTemplate } from '@/lib/imaging/sequence-template'
+import {
   VARIABLE_STAR_SESSION_OVERHEAD_SEC,
   dsoSessionDurationSeconds,
   variableStarBlockHoursFromTotalSeconds,
@@ -80,6 +91,14 @@ export interface ImagingRequest {
   occultationEventId?: string | null
   /** Peak-to-peak amplitude (mag) from catalog; used to size CalculateExposureTime TargetADU. */
   variableStarAmplitudeMag?: number | null
+  /** Minutes between variable-star frames (WaitForTimeSpan). */
+  variableStarFrameIntervalMinutes?: VariableStarFrameIntervalMinutes | null
+  /** Exoplanet Archive ephemeris + cadence. */
+  exoplanetPeriodDays?: number | null
+  exoplanetTransitMidJd?: number | null
+  exoplanetTransitDurationHours?: number | null
+  exoplanetDepthPct?: number | null
+  frameIntervalSeconds?: ExoplanetFrameIntervalSeconds | null
   /** Multi-night DSO project; queue row is consumed on first NINA delivery only. */
   projectMode?: boolean
   mosaicMode?: boolean
@@ -566,6 +585,13 @@ export interface CreateImagingInput {
   estimatedDurationSeconds?: number
   /** Peak-to-peak amplitude (mag); sizes CalculateExposureTime TargetADU. */
   variableStarAmplitudeMag?: number | null
+  /** Minutes between variable-star frames (2–10). */
+  variableStarFrameIntervalMinutes?: number | null
+  exoplanetPeriodDays?: number | null
+  exoplanetTransitMidJd?: number | null
+  exoplanetTransitDurationHours?: number | null
+  exoplanetDepthPct?: number | null
+  frameIntervalSeconds?: number | null
   /** Multi-night DSO project: skip single-night duration / ideal-night feasibility checks. */
   projectMode?: boolean
   mosaicMode?: boolean
@@ -642,6 +668,7 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
 
   const mosaicModeEarly =
     input.sequenceTemplate !== 'variable_star' &&
+    input.sequenceTemplate !== 'exoplanet' &&
     input.sequenceTemplate !== 'asteroid_occultation' &&
     input.mosaicMode === true
   if (mosaicModeEarly && Array.isArray(input.mosaicPanels) && input.mosaicPanels.length > 0) {
@@ -662,6 +689,8 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   const sequenceTemplate = imagingSequenceTemplate(input.sequenceTemplate)
   const occultationSubmission = readOccultationSubmission(input)
   if (occultationSubmission && 'error' in occultationSubmission) return occultationSubmission
+  const exoplanetSubmission = parseExoplanetEphemerisInput(input)
+  if (exoplanetSubmission && 'error' in exoplanetSubmission) return exoplanetSubmission
   const exposureSeconds = occultationSubmission
     ? occultationSubmission.exposureSeconds
     : Math.round(Number(input.exposureSeconds))
@@ -671,7 +700,7 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   const projectMode =
     sequenceTemplate === 'dso' && (input.projectMode === true || mosaicMode)
   const filterRaw =
-    sequenceTemplate === 'variable_star'
+    usesVariableStarSequenceTemplate(sequenceTemplate)
       ? 'G'
       : sequenceTemplate === 'asteroid_occultation'
         ? OCCULTATION_FILTER
@@ -685,7 +714,7 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   }
   const filter = filterRaw
   const normalizedFilterPlans =
-    sequenceTemplate === 'variable_star'
+    usesVariableStarSequenceTemplate(sequenceTemplate)
       ? [{ filterName: 'G', exposureSeconds, count }]
       : sequenceTemplate === 'asteroid_occultation'
         ? [{ filterName: OCCULTATION_FILTER, exposureSeconds, count }]
@@ -775,6 +804,8 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   const estimatedDurationSeconds =
     occultationSubmission
       ? occultationSubmission.estimatedDurationSeconds
+      : exoplanetSubmission
+        ? exoplanetSubmission.estimatedDurationSeconds
       : sequenceTemplate === 'variable_star'
       ? (() => {
           const custom = variableStarDurationFromClientEstimate(
@@ -812,6 +843,11 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
     sequenceTemplate === 'variable_star'
       ? (normalizeVariableStarAmplitudeMag(input.variableStarAmplitudeMag) ?? null)
       : undefined
+  const variableStarFrameIntervalMinutes =
+    sequenceTemplate === 'variable_star'
+      ? resolveVariableStarFrameIntervalMinutes(input.variableStarFrameIntervalMinutes)
+      : undefined
+  const exoplanetEphemeris: ExoplanetQueueEphemeris | undefined = exoplanetSubmission ?? undefined
   const sessionPassword = typeof input.sessionPassword === 'string' ? input.sessionPassword.trim() : ''
   let sessionPasswordHash: string | undefined
   if (sessionPassword.length > 128) {
@@ -826,7 +862,7 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
     ninaSequenceJson = buildNinaSequenceJson({
       raHoursDecimal: raHours,
       decDegDecimal: decDeg,
-      filterName: sequenceTemplate === 'variable_star' ? 'G' : filter,
+      filterName: usesVariableStarSequenceTemplate(sequenceTemplate) ? 'G' : filter,
       exposureSeconds: normalizedFilterPlans[0].exposureSeconds,
       exposureCount: normalizedFilterPlans[0].count,
       pomfretQueueId: id,
@@ -836,12 +872,21 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
       templateKind: sequenceTemplate,
       targetName: target,
       filterPlans: normalizedFilterPlans.map((p) => ({
-        filterName: sequenceTemplate === 'variable_star' ? 'G' : p.filterName,
+        filterName: usesVariableStarSequenceTemplate(sequenceTemplate) ? 'G' : p.filterName,
         exposureSeconds: p.exposureSeconds,
         exposureCount: p.count,
       })),
       ...(sequenceTemplate === 'variable_star'
-        ? { variableStarTargetAdu: variableStarTargetAduFromAmplitude(variableStarAmplitudeMag) }
+        ? {
+            variableStarTargetAdu: variableStarTargetAduFromAmplitude(variableStarAmplitudeMag),
+            variableStarFrameIntervalMinutes,
+          }
+        : {}),
+      ...(sequenceTemplate === 'exoplanet' && exoplanetEphemeris
+        ? {
+            variableStarTargetAdu: exoplanetTargetAduFromDepthPct(exoplanetEphemeris.depthPct),
+            frameIntervalSeconds: exoplanetEphemeris.frameIntervalSeconds,
+          }
         : {}),
     })
   } catch (e) {
@@ -884,6 +929,18 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
         }
       : {}),
     ...(variableStarAmplitudeMag != null ? { variableStarAmplitudeMag } : {}),
+    ...(variableStarFrameIntervalMinutes != null
+      ? { variableStarFrameIntervalMinutes }
+      : {}),
+    ...(exoplanetEphemeris
+      ? {
+          exoplanetPeriodDays: exoplanetEphemeris.periodDays,
+          exoplanetTransitMidJd: exoplanetEphemeris.transitMidJd,
+          exoplanetTransitDurationHours: exoplanetEphemeris.transitDurationHours,
+          exoplanetDepthPct: exoplanetEphemeris.depthPct,
+          frameIntervalSeconds: exoplanetEphemeris.frameIntervalSeconds,
+        }
+      : {}),
     ...(projectMode ? { projectMode: true as const } : {}),
     ...(mosaicMode && Array.isArray(input.mosaicPanels) && input.mosaicPanels.length > 0
       ? {
@@ -929,6 +986,7 @@ export async function updatePendingRequestById(
 
   const mosaicModeEarly =
     input.sequenceTemplate !== 'variable_star' &&
+    input.sequenceTemplate !== 'exoplanet' &&
     input.sequenceTemplate !== 'asteroid_occultation' &&
     input.mosaicMode === true
   if (mosaicModeEarly && Array.isArray(input.mosaicPanels) && input.mosaicPanels.length > 0) {
@@ -949,12 +1007,28 @@ export async function updatePendingRequestById(
   const sequenceTemplate = imagingSequenceTemplate(input.sequenceTemplate)
   const occultationSubmission = readOccultationSubmission(input)
   if (occultationSubmission && 'error' in occultationSubmission) return occultationSubmission
+  const exoplanetSubmission = parseExoplanetEphemerisInput({
+    sequenceTemplate,
+    exoplanetPeriodDays:
+      input.exoplanetPeriodDays !== undefined ? input.exoplanetPeriodDays : current.exoplanetPeriodDays,
+    exoplanetTransitMidJd:
+      input.exoplanetTransitMidJd !== undefined ? input.exoplanetTransitMidJd : current.exoplanetTransitMidJd,
+    exoplanetTransitDurationHours:
+      input.exoplanetTransitDurationHours !== undefined
+        ? input.exoplanetTransitDurationHours
+        : current.exoplanetTransitDurationHours,
+    exoplanetDepthPct:
+      input.exoplanetDepthPct !== undefined ? input.exoplanetDepthPct : current.exoplanetDepthPct,
+    frameIntervalSeconds:
+      input.frameIntervalSeconds !== undefined ? input.frameIntervalSeconds : current.frameIntervalSeconds,
+  })
+  if (exoplanetSubmission && 'error' in exoplanetSubmission) return exoplanetSubmission
   const exposureSeconds = occultationSubmission
     ? occultationSubmission.exposureSeconds
     : Math.round(Number(input.exposureSeconds))
   const count = occultationSubmission ? occultationSubmission.count : Math.round(Number(input.count))
   const filterRaw =
-    sequenceTemplate === 'variable_star'
+    usesVariableStarSequenceTemplate(sequenceTemplate)
       ? 'G'
       : sequenceTemplate === 'asteroid_occultation'
         ? OCCULTATION_FILTER
@@ -967,7 +1041,7 @@ export async function updatePendingRequestById(
   const filter = filterRaw
 
   const normalizedFilterPlans =
-    sequenceTemplate === 'variable_star'
+    usesVariableStarSequenceTemplate(sequenceTemplate)
       ? [{ filterName: 'G', exposureSeconds, count }]
       : sequenceTemplate === 'asteroid_occultation'
         ? [{ filterName: OCCULTATION_FILTER, exposureSeconds, count }]
@@ -1038,6 +1112,8 @@ export async function updatePendingRequestById(
   const estimatedDurationSeconds =
     occultationSubmission
       ? occultationSubmission.estimatedDurationSeconds
+      : exoplanetSubmission
+        ? exoplanetSubmission.estimatedDurationSeconds
       : sequenceTemplate === 'variable_star'
         ? (() => {
             const custom = variableStarDurationFromClientEstimate(
@@ -1060,7 +1136,7 @@ export async function updatePendingRequestById(
           })()
         : dsoSessionDurationSeconds({ filterPlans: normalizedFilterPlans, ditherEnabled: input.ditherEnabled ?? current.ditherEnabled })
   const projectMode =
-    sequenceTemplate === 'asteroid_occultation'
+    sequenceTemplate === 'asteroid_occultation' || sequenceTemplate === 'exoplanet'
       ? false
       : current.projectMode === true || input.mosaicMode === true || input.projectMode === true
   if (!projectMode) {
@@ -1091,13 +1167,22 @@ export async function updatePendingRequestById(
             : current.variableStarAmplitudeMag
         ) ?? null)
       : undefined
+  const variableStarFrameIntervalMinutes =
+    sequenceTemplate === 'variable_star'
+      ? resolveVariableStarFrameIntervalMinutes(
+          input.variableStarFrameIntervalMinutes !== undefined
+            ? input.variableStarFrameIntervalMinutes
+            : current.variableStarFrameIntervalMinutes
+        )
+      : undefined
+  const exoplanetEphemeris: ExoplanetQueueEphemeris | undefined = exoplanetSubmission ?? undefined
 
   let ninaSequenceJson: string
   try {
     ninaSequenceJson = buildNinaSequenceJson({
       raHoursDecimal: raHours,
       decDegDecimal: decDeg,
-      filterName: sequenceTemplate === 'variable_star' ? 'G' : filter,
+      filterName: usesVariableStarSequenceTemplate(sequenceTemplate) ? 'G' : filter,
       exposureSeconds: normalizedFilterPlans[0].exposureSeconds,
       exposureCount: normalizedFilterPlans[0].count,
       pomfretQueueId: id,
@@ -1107,12 +1192,21 @@ export async function updatePendingRequestById(
       templateKind: sequenceTemplate,
       targetName: target,
       filterPlans: normalizedFilterPlans.map((p) => ({
-        filterName: sequenceTemplate === 'variable_star' ? 'G' : p.filterName,
+        filterName: usesVariableStarSequenceTemplate(sequenceTemplate) ? 'G' : p.filterName,
         exposureSeconds: p.exposureSeconds,
         exposureCount: p.count,
       })),
       ...(sequenceTemplate === 'variable_star'
-        ? { variableStarTargetAdu: variableStarTargetAduFromAmplitude(variableStarAmplitudeMag) }
+        ? {
+            variableStarTargetAdu: variableStarTargetAduFromAmplitude(variableStarAmplitudeMag),
+            variableStarFrameIntervalMinutes,
+          }
+        : {}),
+      ...(sequenceTemplate === 'exoplanet' && exoplanetEphemeris
+        ? {
+            variableStarTargetAdu: exoplanetTargetAduFromDepthPct(exoplanetEphemeris.depthPct),
+            frameIntervalSeconds: exoplanetEphemeris.frameIntervalSeconds,
+          }
         : {}),
     })
   } catch (e) {
@@ -1147,6 +1241,16 @@ export async function updatePendingRequestById(
     occultationDurationSeconds: occultationSubmission ? occultationSubmission.occultationDurationSeconds : undefined,
     occultationEventId: occultationSubmission?.occultationEventId,
     variableStarAmplitudeMag: sequenceTemplate === 'variable_star' ? variableStarAmplitudeMag ?? null : undefined,
+    variableStarFrameIntervalMinutes:
+      sequenceTemplate === 'variable_star' ? variableStarFrameIntervalMinutes ?? null : undefined,
+    exoplanetPeriodDays: sequenceTemplate === 'exoplanet' ? exoplanetEphemeris?.periodDays ?? null : undefined,
+    exoplanetTransitMidJd:
+      sequenceTemplate === 'exoplanet' ? exoplanetEphemeris?.transitMidJd ?? null : undefined,
+    exoplanetTransitDurationHours:
+      sequenceTemplate === 'exoplanet' ? exoplanetEphemeris?.transitDurationHours ?? null : undefined,
+    exoplanetDepthPct: sequenceTemplate === 'exoplanet' ? exoplanetEphemeris?.depthPct ?? null : undefined,
+    frameIntervalSeconds:
+      sequenceTemplate === 'exoplanet' ? exoplanetEphemeris?.frameIntervalSeconds ?? null : undefined,
     ...(projectMode ? { projectMode: true as const } : {}),
     ...(input.mosaicMode === true &&
     Array.isArray(input.mosaicPanels) &&
@@ -1160,7 +1264,9 @@ export async function updatePendingRequestById(
             : {}),
         }
       : { mosaicMode: false, mosaicPanels: undefined, mosaicFilterPlansByPanel: undefined }),
-    ...(sequenceTemplate === 'asteroid_occultation' ? { projectMode: undefined } : {}),
+    ...(sequenceTemplate === 'asteroid_occultation' || sequenceTemplate === 'exoplanet'
+      ? { projectMode: undefined }
+      : {}),
   }
   delete (next as { scheduleStatus?: unknown }).scheduleStatus
   mem[idx] = next

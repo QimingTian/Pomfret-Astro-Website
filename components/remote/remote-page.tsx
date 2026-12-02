@@ -78,6 +78,25 @@ import {
   variableStarBlockHoursFromTotalSeconds,
   variableStarSessionDurationSeconds,
 } from '@/lib/imaging-session-overhead'
+import {
+  VARIABLE_STAR_FRAME_INTERVAL_MINUTES,
+  VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT,
+  isVariableStarFrameIntervalMinutes,
+  resolveVariableStarFrameIntervalMinutes,
+} from '@/lib/imaging/nina/variable-star-frame-interval'
+import type { ExoplanetRow } from '@/lib/exoplanet/types'
+import { pickExoplanetRow } from '@/lib/remote/exoplanet'
+import {
+  filterExoplanetCatalog,
+  type ExoplanetFilterId,
+} from '@/lib/exoplanet/filters'
+import {
+  EXOPLANET_FRAME_INTERVAL_SECONDS,
+  EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT,
+  isExoplanetFrameIntervalSeconds,
+  resolveExoplanetFrameIntervalSeconds,
+} from '@/lib/exoplanet/frame-interval'
+import { exoplanetEstimatedDurationSeconds } from '@/lib/exoplanet/timing'
 import { parseProjectNightSubId } from '@/lib/imaging-project-ids'
 import {
   glassPillDangerSm,
@@ -122,7 +141,7 @@ type ResolvedCatalogObject = {
   dec: { sign: '+' | '-'; degree: number; minute: number; second: number }
 }
 
-type ImagingSessionTypeUi = 'dso' | 'variable_star' | 'asteroid_occultation'
+type ImagingSessionTypeUi = 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
 type ProjectModeTri = 'off' | 'on' | 'mosaic'
 type VariableStarLookupSource = 'catalog' | 'simbad'
 type VariableStarFilterUi = VariableStarFilterId
@@ -352,6 +371,12 @@ export default function RemotePage() {
       occultationDurationSeconds?: number | null
       occultationEventId?: string | null
       variableStarAmplitudeMag?: number | null
+      variableStarFrameIntervalMinutes?: number | null
+      exoplanetPeriodDays?: number | null
+      exoplanetTransitMidJd?: number | null
+      exoplanetTransitDurationHours?: number | null
+      exoplanetDepthPct?: number | null
+      frameIntervalSeconds?: number | null
       completedAt?: string | null
       failedAt?: string | null
       scheduleStripNightKey?: string | null
@@ -577,6 +602,26 @@ export default function RemotePage() {
   const [variableStarFilterDropdownOpen, setVariableStarFilterDropdownOpen] = useState(false)
   const variableStarFilterDropdownRef = useRef<HTMLDivElement>(null)
   const [variableStarBlockHours, setVariableStarBlockHours] = useState(1)
+  const [variableStarFrameIntervalMinutes, setVariableStarFrameIntervalMinutes] = useState(
+    VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT
+  )
+  const [exoplanetCatalog, setExoplanetCatalog] = useState<ExoplanetRow[]>([])
+  const [exoplanetCatalogLoading, setExoplanetCatalogLoading] = useState(false)
+  const [exoplanetCatalogError, setExoplanetCatalogError] = useState<string | null>(null)
+  const [exoplanetListSelection, setExoplanetListSelection] = useState('')
+  const [exoplanetFilterSelection, setExoplanetFilterSelection] = useState<ExoplanetFilterId[]>([])
+  const [exoplanetFilterDropdownOpen, setExoplanetFilterDropdownOpen] = useState(false)
+  const exoplanetFilterDropdownRef = useRef<HTMLDivElement>(null)
+  const [frameIntervalSeconds, setFrameIntervalSeconds] = useState(
+    EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT
+  )
+  /** Ephemeris carried from queue/board edit when the shortlist row is missing. */
+  const [exoplanetEditSnapshot, setExoplanetEditSnapshot] = useState<{
+    periodDays: number
+    transitMidJd: number
+    transitDurationHours: number
+    depthPct: number | null
+  } | null>(null)
   /** Until user taps a session duration pill, show `--` for estimated duration (not the clamped default). */
   const [variableStarDurationUserSelected, setVariableStarDurationUserSelected] = useState(false)
   const [occultationEvents, setOccultationEvents] = useState<OccultationEvent[]>([])
@@ -604,15 +649,57 @@ export default function RemotePage() {
     () => filterVariableStarCatalog(sortedVariableStars, variableStarFilterSelection),
     [sortedVariableStars, variableStarFilterSelection]
   )
+  const sortedExoplanets = useMemo(
+    () => [...exoplanetCatalog].sort((a, b) => a.name.localeCompare(b.name)),
+    [exoplanetCatalog]
+  )
+  // Match variable-star: list is filter-only. Search box does not shrink the dropdown
+  // (that previously left catalogQuery stuck after a pick → 0–1 options until select).
+  const displayedExoplanets = useMemo(
+    () => filterExoplanetCatalog(sortedExoplanets, exoplanetFilterSelection),
+    [sortedExoplanets, exoplanetFilterSelection]
+  )
+  const selectedExoplanet = useMemo(
+    () => exoplanetCatalog.find((p) => p.name === exoplanetListSelection) ?? null,
+    [exoplanetCatalog, exoplanetListSelection]
+  )
+  const exoplanetSubmitEphemeris = useMemo(() => {
+    if (
+      selectedExoplanet &&
+      selectedExoplanet.periodDays != null &&
+      selectedExoplanet.transitMidJd != null &&
+      selectedExoplanet.transitDurationHours != null
+    ) {
+      return {
+        periodDays: selectedExoplanet.periodDays,
+        transitMidJd: selectedExoplanet.transitMidJd,
+        transitDurationHours: selectedExoplanet.transitDurationHours,
+        depthPct: selectedExoplanet.depthPct,
+      }
+    }
+    return exoplanetEditSnapshot
+  }, [selectedExoplanet, exoplanetEditSnapshot])
 
   const variableStarFilterKey = useMemo(
     () => [...variableStarFilterSelection].sort().join('|'),
     [variableStarFilterSelection]
   )
+  const exoplanetFilterKey = useMemo(
+    () => [...exoplanetFilterSelection].sort().join('|'),
+    [exoplanetFilterSelection]
+  )
 
   useEffect(() => {
     setVariableStarListSelection('')
   }, [variableStarFilterKey])
+
+  useEffect(() => {
+    setExoplanetListSelection('')
+  }, [exoplanetFilterKey])
+
+  useEffect(() => {
+    if (sessionType !== 'exoplanet') setExoplanetEditSnapshot(null)
+  }, [sessionType])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -968,6 +1055,57 @@ export default function RemotePage() {
   }, [sessionType, siteId])
 
   useEffect(() => {
+    if (sessionType !== 'exoplanet') return
+    let cancelled = false
+    setExoplanetCatalogLoading(true)
+    setExoplanetCatalogError(null)
+    void (async () => {
+      try {
+        const res = await observatorySiteFetch('/api/imaging/exoplanets', siteId)
+        const data = await res.json().catch(() => ({}))
+        if (cancelled) return
+        if (!res.ok || data?.ok !== true || !Array.isArray(data.planets)) {
+          setExoplanetCatalog([])
+          setExoplanetCatalogError(
+            typeof data.error === 'string' ? data.error : 'Failed to load exoplanet catalog.'
+          )
+          return
+        }
+        setExoplanetCatalog(data.planets as ExoplanetRow[])
+      } catch {
+        if (!cancelled) {
+          setExoplanetCatalog([])
+          setExoplanetCatalogError('Failed to load exoplanet catalog.')
+        }
+      } finally {
+        if (!cancelled) setExoplanetCatalogLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [sessionType, siteId])
+
+  useEffect(() => {
+    if (!exoplanetFilterDropdownOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      const root = exoplanetFilterDropdownRef.current
+      if (!root) return
+      if (root.contains(event.target as Node)) return
+      setExoplanetFilterDropdownOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => document.removeEventListener('mousedown', handlePointerDown)
+  }, [exoplanetFilterDropdownOpen])
+
+  useEffect(() => {
+    if (!exoplanetListSelection) return
+    const stillVisible = displayedExoplanets.some((p) => p.name === exoplanetListSelection)
+    if (stillVisible) return
+    setExoplanetListSelection('')
+  }, [displayedExoplanets, exoplanetListSelection])
+
+  useEffect(() => {
     if (sessionType !== 'asteroid_occultation') return
     let cancelled = false
     setOccultationEventsLoading(true)
@@ -1142,7 +1280,11 @@ export default function RemotePage() {
         .filter((x) => typeof x.id === 'string')
         .map((x) => {
           const sessionType: ImagingSessionTypeUi =
-            x.sessionType === 'variable_star' || x.sessionType === 'asteroid_occultation' ? x.sessionType : 'dso'
+            x.sessionType === 'variable_star' ||
+            x.sessionType === 'exoplanet' ||
+            x.sessionType === 'asteroid_occultation'
+              ? x.sessionType
+              : 'dso'
           const mosaicPanels = Array.isArray(x.mosaicPanels)
             ? x.mosaicPanels
                 .map((p) => {
@@ -1235,6 +1377,31 @@ export default function RemotePage() {
               Number.isFinite((x as Record<string, unknown>).variableStarAmplitudeMag as number)
                 ? ((x as Record<string, unknown>).variableStarAmplitudeMag as number)
                 : null,
+            variableStarFrameIntervalMinutes: (() => {
+              const raw = (x as Record<string, unknown>).variableStarFrameIntervalMinutes
+              return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+            })(),
+            exoplanetPeriodDays: (() => {
+              const raw = (x as Record<string, unknown>).exoplanetPeriodDays
+              return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+            })(),
+            exoplanetTransitMidJd: (() => {
+              const raw = (x as Record<string, unknown>).exoplanetTransitMidJd
+              return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+            })(),
+            exoplanetTransitDurationHours: (() => {
+              const raw = (x as Record<string, unknown>).exoplanetTransitDurationHours
+              return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+            })(),
+            exoplanetDepthPct: (() => {
+              const raw = (x as Record<string, unknown>).exoplanetDepthPct
+              if (raw === null) return null
+              return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+            })(),
+            frameIntervalSeconds: (() => {
+              const raw = (x as Record<string, unknown>).frameIntervalSeconds
+              return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+            })(),
             estimatedDurationSeconds:
               typeof x.estimatedDurationSeconds === 'number' && Number.isFinite(x.estimatedDurationSeconds)
                 ? x.estimatedDurationSeconds
@@ -1760,6 +1927,9 @@ export default function RemotePage() {
       if (!allOptions.includes(variableStarBlockHours) || variableStarBlockHours > maxEnabled + 1e-9) return false
       return true
     }
+    if (sessionType === 'exoplanet') {
+      return exoplanetSubmitEphemeris != null
+    }
     if (filterPlans.length === 0) return false
     for (const plan of filterPlans) {
       const filterName = plan.filterName.trim()
@@ -1787,12 +1957,17 @@ export default function RemotePage() {
     filterPlans,
     occultationEvents,
     selectedOccultationId,
+    exoplanetSubmitEphemeris,
   ])
 
   const captureRemoteSavedForm = useCallback((): RemoteSavedSessionFormV1 => {
     return {
       sessionType:
-        sessionType === 'variable_star' || sessionType === 'asteroid_occultation' ? sessionType : 'dso',
+        sessionType === 'variable_star' ||
+        sessionType === 'exoplanet' ||
+        sessionType === 'asteroid_occultation'
+          ? sessionType
+          : 'dso',
       occultationEventId: selectedOccultationId || undefined,
       requestName,
       raHourPart,
@@ -1808,8 +1983,12 @@ export default function RemotePage() {
       cameraCoolingTempC,
       filterPlans: filterPlans.map((p) => ({ ...p })),
       variableStarBlockHours,
+      variableStarFrameIntervalMinutes,
       variableStarListSelection,
       variableStarFilterSelection: [...variableStarFilterSelection],
+      exoplanetListSelection,
+      exoplanetFilterSelection: [...exoplanetFilterSelection],
+      frameIntervalSeconds: resolveExoplanetFrameIntervalSeconds(frameIntervalSeconds),
       catalogQuery,
     }
   }, [
@@ -1828,8 +2007,12 @@ export default function RemotePage() {
     cameraCoolingTempC,
     filterPlans,
     variableStarBlockHours,
+    variableStarFrameIntervalMinutes,
     variableStarListSelection,
     variableStarFilterSelection,
+    exoplanetListSelection,
+    exoplanetFilterSelection,
+    frameIntervalSeconds,
     catalogQuery,
     selectedOccultationId,
   ])
@@ -1842,7 +2025,11 @@ export default function RemotePage() {
       }
       setEditingSessionId(null)
       setSubmitError(null)
-      setSessionType(form.sessionType === 'variable_star' ? 'variable_star' : 'dso')
+      setSessionType(
+        form.sessionType === 'variable_star' || form.sessionType === 'exoplanet'
+          ? form.sessionType
+          : 'dso'
+      )
       setSelectedOccultationId('')
       setRequestName(form.requestName)
       setRaHourPart(form.raHourPart)
@@ -1864,9 +2051,21 @@ export default function RemotePage() {
           : [{ filterName: 'G', count: '10', exposureSeconds: '60' }]
       )
       setVariableStarBlockHours(form.variableStarBlockHours)
+      setVariableStarFrameIntervalMinutes(
+        isVariableStarFrameIntervalMinutes(form.variableStarFrameIntervalMinutes)
+          ? form.variableStarFrameIntervalMinutes
+          : VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT
+      )
       setVariableStarDurationUserSelected(form.sessionType === 'variable_star')
       setVariableStarListSelection(form.variableStarListSelection)
       setVariableStarFilterSelection(form.variableStarFilterSelection as VariableStarFilterUi[])
+      setExoplanetListSelection(form.exoplanetListSelection ?? '')
+      setExoplanetFilterSelection((form.exoplanetFilterSelection ?? []) as ExoplanetFilterId[])
+      setFrameIntervalSeconds(
+        isExoplanetFrameIntervalSeconds(form.frameIntervalSeconds)
+          ? form.frameIntervalSeconds
+          : EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT
+      )
       setCatalogQuery(form.catalogQuery)
       setCatalogLookupResult(null)
       setCatalogLookupError(null)
@@ -2549,7 +2748,7 @@ export default function RemotePage() {
           exposureSeconds: selectedOccultation.exposureSeconds,
         },
       ]
-    } else if (sessionType === 'variable_star') {
+    } else if (sessionType === 'variable_star' || sessionType === 'exoplanet') {
       normalizedPlans = [{ filterName: 'G', count: 1, exposureSeconds: 30 }]
     } else if (mosaicMode && mosaicDraft?.panels?.length) {
       const flushed = {
@@ -2625,6 +2824,13 @@ export default function RemotePage() {
       }
     }
 
+    if (sessionType === 'exoplanet') {
+      if (!exoplanetSubmitEphemeris) {
+        setSubmitError('Select an exoplanet from the catalog.')
+        return
+      }
+    }
+
     const { nauticalDuskUtc } = getTonightSchedulingWindow(new Date(scheduleNowMs))
     const vsPick = variableStarDurationPick
     // Dither +5m is per single session only; project/mosaic totals omit it.
@@ -2632,6 +2838,8 @@ export default function RemotePage() {
     const estimatedDurationSeconds =
       sessionType === 'asteroid_occultation' && selectedOccultation
         ? selectedOccultation.estimatedDurationSeconds
+        : sessionType === 'exoplanet' && exoplanetSubmitEphemeris
+          ? exoplanetEstimatedDurationSeconds(exoplanetSubmitEphemeris.transitDurationHours)
         : sessionType === 'variable_star' && vsPick?.coordsOk
         ? Math.round(
             variableStarSessionDurationSeconds({
@@ -2694,6 +2902,22 @@ export default function RemotePage() {
         ...(variableStarAmplitudeMag != null && variableStarAmplitudeMag > 0
           ? { variableStarAmplitudeMag }
           : {}),
+        ...(sessionType === 'variable_star'
+          ? {
+              variableStarFrameIntervalMinutes: resolveVariableStarFrameIntervalMinutes(
+                variableStarFrameIntervalMinutes
+              ),
+            }
+          : {}),
+        ...(sessionType === 'exoplanet' && exoplanetSubmitEphemeris
+          ? {
+              exoplanetPeriodDays: exoplanetSubmitEphemeris.periodDays,
+              exoplanetTransitMidJd: exoplanetSubmitEphemeris.transitMidJd,
+              exoplanetTransitDurationHours: exoplanetSubmitEphemeris.transitDurationHours,
+              exoplanetDepthPct: exoplanetSubmitEphemeris.depthPct,
+              frameIntervalSeconds: resolveExoplanetFrameIntervalSeconds(frameIntervalSeconds),
+            }
+          : {}),
         ...(sessionType === 'dso' && projectMode ? { projectMode: true } : {}),
         ...(sessionType === 'dso' && mosaicMode && mosaicDraft?.panels?.length
           ? {
@@ -2727,6 +2951,7 @@ export default function RemotePage() {
     setProjectModeTri('off')
     setMosaicDraft(null)
     setVariableStarBlockHours(1)
+    setVariableStarFrameIntervalMinutes(VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT)
     setVariableStarPreviewStar(null)
     setVariableStarLastFoundName(null)
     setVariableStarListSelection('')
@@ -2916,12 +3141,39 @@ export default function RemotePage() {
     const isMosaic =
       item.mosaicMode === true || (Array.isArray(item.mosaicPanels) && item.mosaicPanels.length > 0)
     setProjectModeTri(isMosaic ? 'mosaic' : item.projectMode === true ? 'on' : 'off')
-    setSessionType(item.sessionType === 'variable_star' ? 'variable_star' : 'dso')
+    setSessionType(
+      item.sessionType === 'variable_star' || item.sessionType === 'exoplanet'
+        ? item.sessionType
+        : 'dso'
+    )
     setSelectedOccultationId('')
     setVariableStarPreviewStar(null)
     setVariableStarLastFoundName(null)
     setVariableStarListSelection('')
-    setCatalogQuery('')
+    setExoplanetListSelection(item.sessionType === 'exoplanet' && item.target ? item.target : '')
+    setCatalogQuery(item.sessionType === 'exoplanet' && item.target ? item.target : '')
+    if (
+      item.sessionType === 'exoplanet' &&
+      typeof item.exoplanetPeriodDays === 'number' &&
+      Number.isFinite(item.exoplanetPeriodDays) &&
+      typeof item.exoplanetTransitMidJd === 'number' &&
+      Number.isFinite(item.exoplanetTransitMidJd) &&
+      typeof item.exoplanetTransitDurationHours === 'number' &&
+      Number.isFinite(item.exoplanetTransitDurationHours)
+    ) {
+      setExoplanetEditSnapshot({
+        periodDays: item.exoplanetPeriodDays,
+        transitMidJd: item.exoplanetTransitMidJd,
+        transitDurationHours: item.exoplanetTransitDurationHours,
+        depthPct:
+          item.exoplanetDepthPct === null ||
+          (typeof item.exoplanetDepthPct === 'number' && Number.isFinite(item.exoplanetDepthPct))
+            ? item.exoplanetDepthPct ?? null
+            : null,
+      })
+    } else {
+      setExoplanetEditSnapshot(null)
+    }
     setCatalogLookupResult(null)
     setCatalogLookupError(null)
     setRequestName(item.target ?? '')
@@ -2959,8 +3211,18 @@ export default function RemotePage() {
       } else {
         setVariableStarBlockHours(1)
       }
+      setVariableStarFrameIntervalMinutes(
+        resolveVariableStarFrameIntervalMinutes(item.variableStarFrameIntervalMinutes)
+      )
+      setFrameIntervalSeconds(EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT)
+    } else if (item.sessionType === 'exoplanet') {
+      setVariableStarBlockHours(1)
+      setVariableStarFrameIntervalMinutes(VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT)
+      setFrameIntervalSeconds(resolveExoplanetFrameIntervalSeconds(item.frameIntervalSeconds))
     } else {
       setVariableStarBlockHours(1)
+      setVariableStarFrameIntervalMinutes(VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT)
+      setFrameIntervalSeconds(EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT)
     }
     setOutputMode(item.outputMode === 'none' ? 'none' : 'raw_zip')
     setDitherEnabled(item.ditherEnabled === true)
@@ -3071,12 +3333,47 @@ export default function RemotePage() {
     setCatalogLookupResult(null)
   }
 
+  function applyExoplanetCatalogRow(row: ExoplanetRow) {
+    applySexagesimalPartsFromRadec(
+      row.raHours,
+      row.decDeg,
+      setRaHourPart,
+      setRaMinutePart,
+      setRaSecondPart,
+      setDecSign,
+      setDecDegreePart,
+      setDecMinutePart,
+      setDecSecondPart
+    )
+    setRequestName(row.name)
+    setCatalogQuery(row.name)
+    setExoplanetListSelection(row.name)
+    if (
+      row.periodDays != null &&
+      row.transitMidJd != null &&
+      row.transitDurationHours != null
+    ) {
+      setExoplanetEditSnapshot({
+        periodDays: row.periodDays,
+        transitMidJd: row.transitMidJd,
+        transitDurationHours: row.transitDurationHours,
+        depthPct: row.depthPct,
+      })
+    } else {
+      setExoplanetEditSnapshot(null)
+    }
+    setCatalogLookupError(null)
+    setCatalogLookupResult(null)
+  }
+
   async function handleCatalogLookup() {
     const trimmedQuery = catalogQuery.trim()
     if (!trimmedQuery) {
       setCatalogLookupError(
         sessionType === 'variable_star'
           ? 'Enter a variable star name (e.g. RR Lyr).'
+          : sessionType === 'exoplanet'
+            ? 'Enter an exoplanet name (e.g. HD 189733 b).'
           : 'Enter a catalog target name first (e.g. M31, NGC 7000).'
       )
       setCatalogLookupResult(null)
@@ -3129,6 +3426,20 @@ export default function RemotePage() {
         } finally {
           setVariableStarSimbadSearching(false)
         }
+        return
+      }
+
+      if (sessionType === 'exoplanet') {
+        if (exoplanetCatalogLoading) {
+          setCatalogLookupError('Catalog is still loading. Try again in a moment.')
+          return
+        }
+        const picked = pickExoplanetRow(exoplanetCatalog, trimmedQuery)
+        if (!picked.ok) {
+          setCatalogLookupError(picked.error)
+          return
+        }
+        applyExoplanetCatalogRow(picked.row)
         return
       }
 
@@ -3229,6 +3540,30 @@ export default function RemotePage() {
           setCatalogLookupResult={setCatalogLookupResult}
           variableStarBlockHours={variableStarBlockHours}
           setVariableStarBlockHours={setVariableStarBlockHours}
+          variableStarFrameIntervalMinutes={variableStarFrameIntervalMinutes}
+          setVariableStarFrameIntervalMinutes={(minutes) =>
+            setVariableStarFrameIntervalMinutes(resolveVariableStarFrameIntervalMinutes(minutes))
+          }
+          variableStarFrameIntervalOptions={VARIABLE_STAR_FRAME_INTERVAL_MINUTES}
+          exoplanetCatalog={exoplanetCatalog}
+          exoplanetCatalogLoading={exoplanetCatalogLoading}
+          exoplanetCatalogError={exoplanetCatalogError}
+          exoplanetListSelection={exoplanetListSelection}
+          setExoplanetListSelection={setExoplanetListSelection}
+          exoplanetFilterSelection={exoplanetFilterSelection}
+          setExoplanetFilterSelection={setExoplanetFilterSelection}
+          exoplanetFilterDropdownRef={exoplanetFilterDropdownRef}
+          exoplanetFilterDropdownOpen={exoplanetFilterDropdownOpen}
+          setExoplanetFilterDropdownOpen={setExoplanetFilterDropdownOpen}
+          exoplanetFilterKey={exoplanetFilterKey}
+          displayedExoplanets={displayedExoplanets}
+          applyExoplanetCatalogRow={applyExoplanetCatalogRow}
+          selectedExoplanet={selectedExoplanet}
+          frameIntervalSeconds={frameIntervalSeconds}
+          setFrameIntervalSeconds={(seconds) =>
+            setFrameIntervalSeconds(resolveExoplanetFrameIntervalSeconds(seconds))
+          }
+          exoplanetFrameIntervalOptions={EXOPLANET_FRAME_INTERVAL_SECONDS}
           editingSessionId={editingSessionId}
           setEditingSessionId={setEditingSessionId}
           requestName={requestName}

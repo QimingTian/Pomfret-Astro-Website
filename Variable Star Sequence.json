@@ -4,7 +4,7 @@
   "Strategy": {
     "$type": "NINA.Sequencer.Container.ExecutionStrategy.SequentialStrategy, NINA.Sequencer"
   },
-  "Name": "test var",
+  "Name": "Variable Star Sequence",
   "Conditions": {
     "$id": "2",
     "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
@@ -51,7 +51,7 @@
               "HttpPostBody": "Camera Connected",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "f288179f-bcfd-485d-bae7-470eab77903e",
               "Parent": {
                 "$ref": "4"
               },
@@ -77,7 +77,7 @@
               "HttpPostBody": "Filter Wheel Connected",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "d3c477b7-4237-49c9-bafd-96742f0d90aa",
               "Parent": {
                 "$ref": "4"
               },
@@ -103,7 +103,7 @@
               "HttpPostBody": "Focuser Connected",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "e8f4070e-bf36-48e8-9c33-b8597cb1cdaa",
               "Parent": {
                 "$ref": "4"
               },
@@ -129,7 +129,7 @@
               "HttpPostBody": "Mount Connected",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "b99662fd-5579-4e43-9076-12c2016aebaf",
               "Parent": {
                 "$ref": "4"
               },
@@ -155,7 +155,7 @@
               "HttpPostBody": "Guider Connected",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "a2678813-9994-4827-82f1-d071e19d5692",
               "Parent": {
                 "$ref": "4"
               },
@@ -191,7 +191,7 @@
               "HttpPostBody": "Dome Connected",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "5ab65980-d59c-4bcf-ad9d-4c64f6504860",
               "Parent": {
                 "$ref": "4"
               },
@@ -217,7 +217,7 @@
               "HttpPostBody": "Cooling Camera",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "a4bc8797-ee6b-4bf7-9a57-8d9361ae3f2b",
               "Parent": {
                 "$ref": "4"
               },
@@ -233,7 +233,7 @@
               "HttpPostBody": "Opening Dome",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "8561623f-2a94-4b6e-9f90-0bb73547ed96",
               "Parent": {
                 "$ref": "4"
               },
@@ -318,7 +318,7 @@
               "HttpPostBody": "Camera Cooled",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "8a0328c8-44b1-4de3-9a8b-f3d6a3e29ff1",
               "Parent": {
                 "$ref": "4"
               },
@@ -334,7 +334,7 @@
               "HttpPostBody": "Mount Homed",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "c771e26a-563d-408b-b51a-0f17bb582430",
               "Parent": {
                 "$ref": "4"
               },
@@ -350,7 +350,7 @@
               "HttpPostBody": "Dome Opened",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "b3319fef-e5e4-49cc-93a5-91f07218d2d7",
               "Parent": {
                 "$ref": "4"
               },
@@ -395,7 +395,7 @@
               "HttpPostBody": "Slew To Target",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "81e28f23-0083-4d74-93ce-9a0f57102e37",
               "Parent": {
                 "$ref": "4"
               },
@@ -460,8 +460,8 @@
                     "Epoch": 2,
                     "DateTime": {
                       "$type": "NINA.Core.Utility.SystemDateTime, NINA.Core",
-                      "Now": "2026-08-25T14:28:45.2125792-04:00",
-                      "UtcNow": "2026-08-25T18:28:45.212697Z",
+                      "Now": "2026-12-01T20:55:26.3550136-05:00",
+                      "UtcNow": "2026-12-02T01:55:26.3551363Z",
                       "MinValue": "0001-01-01T00:00:00",
                       "MaxValue": "9999-12-31T23:59:59.9999999"
                     }
@@ -476,8 +476,8 @@
                   "Separation": 87.4431911321291,
                   "SeparationText": "087°",
                   "DisplayMoon": false,
-                  "Phase": 8,
-                  "Color": "#25DADADA"
+                  "Phase": 3,
+                  "Color": "#926D6D6D"
                 },
                 "Coordinates": {
                   "$ref": "45"
@@ -507,8 +507,8 @@
                 "RotationPositionAngle": 0.0,
                 "MaxAltitude": {
                   "$type": "OxyPlot.DataPoint, OxyPlot",
-                  "X": 46259.90416666667,
-                  "Y": 67.04641214189174
+                  "X": 0.0,
+                  "Y": 0.0
                 },
                 "Altitudes": {
                   "$type": "System.Collections.Generic.List`1[[OxyPlot.DataPoint, OxyPlot]], System.Private.CoreLib",
@@ -2024,7 +2024,7 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "356",
+                    "$id": "294",
                     "$type": "DaleGhent.NINA.GroundStation.HTTP.HttpClient, DaleGhent.NINA.GroundStation",
                     "HttpMethod": 1,
                     "HttpUri": "https://www.pomfretastro.org/api/imaging/session-progress",
@@ -2032,7 +2032,7 @@
                     "HttpPostBody": "Target Centered",
                     "HttpClientDescription": "",
                     "HttpAuthUsername": "pomfretastro",
-                    "HttpAuthPassword": "1894",
+                    "HttpCredentialId": "8a7683ab-11d6-44c6-b6e3-1ba3a1cdf4ab",
                     "Parent": {
                       "$ref": "42"
                     },
@@ -2040,10 +2040,10 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "294",
+                    "$id": "295",
                     "$type": "NINA.Sequencer.SequenceItem.FilterWheel.SwitchFilter, NINA.Sequencer",
                     "Filter": {
-                      "$id": "295",
+                      "$id": "296",
                       "$type": "NINA.Core.Model.Equipment.FilterInfo, NINA.Core",
                       "_name": "G",
                       "_focusOffset": 0,
@@ -2051,7 +2051,7 @@
                       "_autoFocusExposureTime": -1.0,
                       "_autoFocusFilter": false,
                       "FlatWizardFilterSettings": {
-                        "$id": "296",
+                        "$id": "297",
                         "$type": "NINA.Core.Model.Equipment.FlatWizardFilterSettings, NINA.Core",
                         "FlatWizardMode": 0,
                         "HistogramMeanTarget": 0.5,
@@ -2063,14 +2063,14 @@
                         "Gain": -1,
                         "Offset": -1,
                         "Binning": {
-                          "$id": "297",
+                          "$id": "298",
                           "$type": "NINA.Core.Model.Equipment.BinningMode, NINA.Core",
                           "X": 1,
                           "Y": 1
                         }
                       },
                       "_autoFocusBinning": {
-                        "$id": "298",
+                        "$id": "299",
                         "$type": "NINA.Core.Model.Equipment.BinningMode, NINA.Core",
                         "X": 1,
                         "Y": 1
@@ -2085,7 +2085,7 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "357",
+                    "$id": "300",
                     "$type": "DaleGhent.NINA.GroundStation.HTTP.HttpClient, DaleGhent.NINA.GroundStation",
                     "HttpMethod": 1,
                     "HttpUri": "https://www.pomfretastro.org/api/imaging/session-progress",
@@ -2093,7 +2093,7 @@
                     "HttpPostBody": "Filter Switched",
                     "HttpClientDescription": "",
                     "HttpAuthUsername": "pomfretastro",
-                    "HttpAuthPassword": "1894",
+                    "HttpCredentialId": "d4a0db82-73ae-4bb8-aa15-15b98159ab79",
                     "Parent": {
                       "$ref": "42"
                     },
@@ -2101,7 +2101,7 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "299",
+                    "$id": "301",
                     "$type": "NINA.Sequencer.SequenceItem.Autofocus.RunAutofocus, NINA.Sequencer",
                     "Parent": {
                       "$ref": "42"
@@ -2110,7 +2110,7 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "358",
+                    "$id": "302",
                     "$type": "DaleGhent.NINA.GroundStation.HTTP.HttpClient, DaleGhent.NINA.GroundStation",
                     "HttpMethod": 1,
                     "HttpUri": "https://www.pomfretastro.org/api/imaging/session-progress",
@@ -2118,7 +2118,7 @@
                     "HttpPostBody": "Autofocus Finished",
                     "HttpClientDescription": "",
                     "HttpAuthUsername": "pomfretastro",
-                    "HttpAuthPassword": "1894",
+                    "HttpCredentialId": "8a07a773-da23-414e-9e5d-341e1d510e22",
                     "Parent": {
                       "$ref": "42"
                     },
@@ -2126,7 +2126,7 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "300",
+                    "$id": "303",
                     "$type": "NINA.Sequencer.SequenceItem.Guider.StartGuiding, NINA.Sequencer",
                     "ForceCalibration": false,
                     "Parent": {
@@ -2136,7 +2136,7 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "359",
+                    "$id": "304",
                     "$type": "DaleGhent.NINA.GroundStation.HTTP.HttpClient, DaleGhent.NINA.GroundStation",
                     "HttpMethod": 1,
                     "HttpUri": "https://www.pomfretastro.org/api/imaging/session-progress",
@@ -2144,7 +2144,7 @@
                     "HttpPostBody": "Guiding Started | Imaging Started",
                     "HttpClientDescription": "",
                     "HttpAuthUsername": "pomfretastro",
-                    "HttpAuthPassword": "1894",
+                    "HttpCredentialId": "dd3fbac0-71d2-4263-a3c0-1fba1f9b68f0",
                     "Parent": {
                       "$ref": "42"
                     },
@@ -2152,7 +2152,7 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "301",
+                    "$id": "305",
                     "$type": "NINA.Plugin.ExoPlanets.Sequencer.Utility.CalculateExposureTime, ExoPlanets",
                     "ExposureTime": 10.0,
                     "ExposureTimeFirst": 10.0,
@@ -2161,7 +2161,7 @@
                     "Gain": -1,
                     "Offset": -1,
                     "Binning": {
-                      "$id": "302",
+                      "$id": "306",
                       "$type": "NINA.Core.Model.Equipment.BinningMode, NINA.Core",
                       "X": 1,
                       "Y": 1
@@ -2177,40 +2177,40 @@
                     "Attempts": 1
                   },
                   {
-                    "$id": "303",
+                    "$id": "307",
                     "$type": "NINA.Sequencer.Container.SequentialContainer, NINA.Sequencer",
                     "Strategy": {
                       "$type": "NINA.Sequencer.Container.ExecutionStrategy.SequentialStrategy, NINA.Sequencer"
                     },
                     "Name": "Loop Setup",
                     "Conditions": {
-                      "$id": "304",
+                      "$id": "308",
                       "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
                       "$values": [
                         {
-                          "$id": "305",
+                          "$id": "309",
                           "$type": "NINA.Sequencer.Conditions.TimeCondition, NINA.Sequencer",
                           "Hours": 0,
                           "Minutes": 0,
                           "MinutesOffset": 0,
                           "Seconds": 0,
                           "SelectedProvider": {
-                            "$id": "306",
+                            "$id": "310",
                             "$type": "NINA.Sequencer.Utility.DateTimeProvider.TimeProvider, NINA.Sequencer"
                           },
                           "Parent": {
-                            "$ref": "303"
+                            "$ref": "307"
                           }
                         }
                       ]
                     },
                     "IsExpanded": true,
                     "Items": {
-                      "$id": "307",
+                      "$id": "311",
                       "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
                       "$values": [
                         {
-                          "$id": "308",
+                          "$id": "312",
                           "$type": "NINA.Sequencer.SequenceItem.Imaging.SmartExposure, NINA.Sequencer",
                           "ErrorBehavior": 0,
                           "Attempts": 1,
@@ -2219,43 +2219,43 @@
                           },
                           "Name": "Smart Exposure",
                           "Conditions": {
-                            "$id": "309",
+                            "$id": "313",
                             "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
                             "$values": [
                               {
-                                "$id": "310",
+                                "$id": "314",
                                 "$type": "NINA.Sequencer.Conditions.LoopCondition, NINA.Sequencer",
                                 "CompletedIterations": 0,
                                 "Iterations": 1,
                                 "Parent": {
-                                  "$ref": "308"
+                                  "$ref": "312"
                                 }
                               }
                             ]
                           },
                           "IsExpanded": false,
                           "Items": {
-                            "$id": "311",
+                            "$id": "315",
                             "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
                             "$values": [
                               {
-                                "$id": "312",
+                                "$id": "316",
                                 "$type": "NINA.Sequencer.SequenceItem.FilterWheel.SwitchFilter, NINA.Sequencer",
                                 "Filter": null,
                                 "Parent": {
-                                  "$ref": "308"
+                                  "$ref": "312"
                                 },
                                 "ErrorBehavior": 0,
                                 "Attempts": 1
                               },
                               {
-                                "$id": "313",
+                                "$id": "317",
                                 "$type": "NINA.Sequencer.SequenceItem.Imaging.TakeExposure, NINA.Sequencer",
                                 "ExposureTime": 0.0,
                                 "Gain": -1,
                                 "Offset": -1,
                                 "Binning": {
-                                  "$id": "314",
+                                  "$id": "318",
                                   "$type": "NINA.Core.Model.Equipment.BinningMode, NINA.Core",
                                   "X": 1,
                                   "Y": 1
@@ -2263,7 +2263,7 @@
                                 "ImageType": "LIGHT",
                                 "ExposureCount": 0,
                                 "Parent": {
-                                  "$ref": "308"
+                                  "$ref": "312"
                                 },
                                 "ErrorBehavior": 0,
                                 "Attempts": 1
@@ -2271,38 +2271,38 @@
                             ]
                           },
                           "Triggers": {
-                            "$id": "315",
+                            "$id": "319",
                             "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
                             "$values": [
                               {
-                                "$id": "316",
+                                "$id": "320",
                                 "$type": "NINA.Sequencer.Trigger.Guider.DitherAfterExposures, NINA.Sequencer",
                                 "AfterExposures": 0,
                                 "Parent": {
-                                  "$ref": "308"
+                                  "$ref": "312"
                                 },
                                 "TriggerRunner": {
-                                  "$id": "317",
+                                  "$id": "321",
                                   "$type": "NINA.Sequencer.Container.SequentialContainer, NINA.Sequencer",
                                   "Strategy": {
                                     "$type": "NINA.Sequencer.Container.ExecutionStrategy.SequentialStrategy, NINA.Sequencer"
                                   },
                                   "Name": null,
                                   "Conditions": {
-                                    "$id": "318",
+                                    "$id": "322",
                                     "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
                                     "$values": []
                                   },
                                   "IsExpanded": true,
                                   "Items": {
-                                    "$id": "319",
+                                    "$id": "323",
                                     "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
                                     "$values": [
                                       {
-                                        "$id": "320",
+                                        "$id": "324",
                                         "$type": "NINA.Sequencer.SequenceItem.Guider.Dither, NINA.Sequencer",
                                         "Parent": {
-                                          "$ref": "317"
+                                          "$ref": "321"
                                         },
                                         "ErrorBehavior": 0,
                                         "Attempts": 1
@@ -2310,7 +2310,7 @@
                                     ]
                                   },
                                   "Triggers": {
-                                    "$id": "321",
+                                    "$id": "325",
                                     "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
                                     "$values": []
                                   },
@@ -2322,54 +2322,30 @@
                             ]
                           },
                           "Parent": {
-                            "$ref": "303"
+                            "$ref": "307"
                           }
+                        },
+                        {
+                          "$id": "326",
+                          "$type": "NINA.Sequencer.SequenceItem.Utility.WaitForTimeSpan, NINA.Sequencer",
+                          "Time": 1.0,
+                          "Parent": {
+                            "$ref": "307"
+                          },
+                          "ErrorBehavior": 0,
+                          "Attempts": 1
                         }
                       ]
                     },
                     "Triggers": {
-                      "$id": "322",
+                      "$id": "327",
                       "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
                       "$values": [
                         {
-                          "$id": "323",
+                          "$id": "328",
                           "$type": "NINA.Sequencer.Trigger.MeridianFlip.MeridianFlipTrigger, NINA.Sequencer",
                           "Parent": {
-                            "$ref": "303"
-                          },
-                          "TriggerRunner": {
-                            "$id": "324",
-                            "$type": "NINA.Sequencer.Container.SequentialContainer, NINA.Sequencer",
-                            "Strategy": {
-                              "$type": "NINA.Sequencer.Container.ExecutionStrategy.SequentialStrategy, NINA.Sequencer"
-                            },
-                            "Name": null,
-                            "Conditions": {
-                              "$id": "325",
-                              "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
-                              "$values": []
-                            },
-                            "IsExpanded": true,
-                            "Items": {
-                              "$id": "326",
-                              "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
-                              "$values": []
-                            },
-                            "Triggers": {
-                              "$id": "327",
-                              "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
-                              "$values": []
-                            },
-                            "Parent": null,
-                            "ErrorBehavior": 0,
-                            "Attempts": 1
-                          }
-                        },
-                        {
-                          "$id": "328",
-                          "$type": "NINA.Sequencer.Trigger.Guider.RestoreGuiding, NINA.Sequencer",
-                          "Parent": {
-                            "$ref": "303"
+                            "$ref": "307"
                           },
                           "TriggerRunner": {
                             "$id": "329",
@@ -2387,21 +2363,10 @@
                             "Items": {
                               "$id": "331",
                               "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
-                              "$values": [
-                                {
-                                  "$id": "332",
-                                  "$type": "NINA.Sequencer.SequenceItem.Guider.StartGuiding, NINA.Sequencer",
-                                  "ForceCalibration": false,
-                                  "Parent": {
-                                    "$ref": "329"
-                                  },
-                                  "ErrorBehavior": 0,
-                                  "Attempts": 1
-                                }
-                              ]
+                              "$values": []
                             },
                             "Triggers": {
-                              "$id": "333",
+                              "$id": "332",
                               "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
                               "$values": []
                             },
@@ -2411,35 +2376,34 @@
                           }
                         },
                         {
-                          "$id": "334",
-                          "$type": "NINA.Sequencer.Trigger.Autofocus.AutofocusAfterHFRIncreaseTrigger, NINA.Sequencer",
-                          "Amount": 10.0,
-                          "SampleSize": 10,
+                          "$id": "333",
+                          "$type": "NINA.Sequencer.Trigger.Guider.RestoreGuiding, NINA.Sequencer",
                           "Parent": {
-                            "$ref": "303"
+                            "$ref": "307"
                           },
                           "TriggerRunner": {
-                            "$id": "335",
+                            "$id": "334",
                             "$type": "NINA.Sequencer.Container.SequentialContainer, NINA.Sequencer",
                             "Strategy": {
                               "$type": "NINA.Sequencer.Container.ExecutionStrategy.SequentialStrategy, NINA.Sequencer"
                             },
                             "Name": null,
                             "Conditions": {
-                              "$id": "336",
+                              "$id": "335",
                               "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
                               "$values": []
                             },
                             "IsExpanded": true,
                             "Items": {
-                              "$id": "337",
+                              "$id": "336",
                               "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
                               "$values": [
                                 {
-                                  "$id": "338",
-                                  "$type": "NINA.Sequencer.SequenceItem.Autofocus.RunAutofocus, NINA.Sequencer",
+                                  "$id": "337",
+                                  "$type": "NINA.Sequencer.SequenceItem.Guider.StartGuiding, NINA.Sequencer",
+                                  "ForceCalibration": false,
                                   "Parent": {
-                                    "$ref": "335"
+                                    "$ref": "334"
                                   },
                                   "ErrorBehavior": 0,
                                   "Attempts": 1
@@ -2447,7 +2411,53 @@
                               ]
                             },
                             "Triggers": {
-                              "$id": "339",
+                              "$id": "338",
+                              "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
+                              "$values": []
+                            },
+                            "Parent": null,
+                            "ErrorBehavior": 0,
+                            "Attempts": 1
+                          }
+                        },
+                        {
+                          "$id": "339",
+                          "$type": "NINA.Sequencer.Trigger.Autofocus.AutofocusAfterHFRIncreaseTrigger, NINA.Sequencer",
+                          "Amount": 10.0,
+                          "SampleSize": 10,
+                          "Parent": {
+                            "$ref": "307"
+                          },
+                          "TriggerRunner": {
+                            "$id": "340",
+                            "$type": "NINA.Sequencer.Container.SequentialContainer, NINA.Sequencer",
+                            "Strategy": {
+                              "$type": "NINA.Sequencer.Container.ExecutionStrategy.SequentialStrategy, NINA.Sequencer"
+                            },
+                            "Name": null,
+                            "Conditions": {
+                              "$id": "341",
+                              "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
+                              "$values": []
+                            },
+                            "IsExpanded": true,
+                            "Items": {
+                              "$id": "342",
+                              "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
+                              "$values": [
+                                {
+                                  "$id": "343",
+                                  "$type": "NINA.Sequencer.SequenceItem.Autofocus.RunAutofocus, NINA.Sequencer",
+                                  "Parent": {
+                                    "$ref": "340"
+                                  },
+                                  "ErrorBehavior": 0,
+                                  "Attempts": 1
+                                }
+                              ]
+                            },
+                            "Triggers": {
+                              "$id": "344",
                               "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
                               "$values": []
                             },
@@ -2467,7 +2477,7 @@
                 ]
               },
               "Triggers": {
-                "$id": "340",
+                "$id": "345",
                 "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
                 "$values": []
               },
@@ -2480,7 +2490,7 @@
           ]
         },
         "Triggers": {
-          "$id": "341",
+          "$id": "346",
           "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
           "$values": []
         },
@@ -2491,53 +2501,53 @@
         "Attempts": 1
       },
       {
-        "$id": "342",
+        "$id": "347",
         "$type": "NINA.Sequencer.Container.EndAreaContainer, NINA.Sequencer",
         "Strategy": {
           "$type": "NINA.Sequencer.Container.ExecutionStrategy.SequentialStrategy, NINA.Sequencer"
         },
         "Name": "End",
         "Conditions": {
-          "$id": "343",
+          "$id": "348",
           "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
           "$values": []
         },
         "IsExpanded": true,
         "Items": {
-          "$id": "344",
+          "$id": "349",
           "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
           "$values": [
             {
-              "$id": "345",
+              "$id": "350",
               "$type": "NINA.Sequencer.Container.ParallelContainer, NINA.Sequencer",
               "Strategy": {
                 "$type": "NINA.Sequencer.Container.ExecutionStrategy.ParallelStrategy, NINA.Sequencer"
               },
               "Name": "Parallel Instruction Set",
               "Conditions": {
-                "$id": "346",
+                "$id": "351",
                 "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Conditions.ISequenceCondition, NINA.Sequencer]], System.ObjectModel",
                 "$values": []
               },
               "IsExpanded": true,
               "Items": {
-                "$id": "347",
+                "$id": "352",
                 "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
                 "$values": [
                   {
-                    "$id": "348",
+                    "$id": "353",
                     "$type": "NINA.Sequencer.SequenceItem.Dome.FindHomeDome, NINA.Sequencer",
                     "Parent": {
-                      "$ref": "345"
+                      "$ref": "350"
                     },
                     "ErrorBehavior": 0,
                     "Attempts": 1
                   },
                   {
-                    "$id": "349",
+                    "$id": "354",
                     "$type": "NINA.Sequencer.SequenceItem.Telescope.FindHome, NINA.Sequencer",
                     "Parent": {
-                      "$ref": "345"
+                      "$ref": "350"
                     },
                     "ErrorBehavior": 0,
                     "Attempts": 1
@@ -2545,37 +2555,37 @@
                 ]
               },
               "Triggers": {
-                "$id": "350",
+                "$id": "355",
                 "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
                 "$values": []
               },
               "Parent": {
-                "$ref": "342"
+                "$ref": "347"
               },
               "ErrorBehavior": 0,
               "Attempts": 1
             },
             {
-              "$id": "351",
+              "$id": "356",
               "$type": "NINA.Sequencer.SequenceItem.Connect.DisconnectAllEquipment, NINA.Sequencer",
               "Parent": {
-                "$ref": "342"
+                "$ref": "347"
               },
               "ErrorBehavior": 0,
               "Attempts": 1
             },
             {
-              "$id": "352",
+              "$id": "357",
               "$type": "NINA.DiscordAlert.DiscordAlertSequenceItems.DiscordMessageInstruction, Discord Alert",
               "Text": "Sequence Finish",
               "Parent": {
-                "$ref": "342"
+                "$ref": "347"
               },
               "ErrorBehavior": 0,
               "Attempts": 1
             },
             {
-              "$id": "353",
+              "$id": "358",
               "$type": "DaleGhent.NINA.GroundStation.HTTP.HttpClient, DaleGhent.NINA.GroundStation",
               "HttpMethod": 1,
               "HttpUri": "https://www.pomfretastro.org/api/imaging/session-progress",
@@ -2583,9 +2593,9 @@
               "HttpPostBody": "Session Completed",
               "HttpClientDescription": "",
               "HttpAuthUsername": "pomfretastro",
-              "HttpAuthPassword": "1894",
+              "HttpCredentialId": "deed0747-716d-431d-b926-4b2b8bc209df",
               "Parent": {
-                "$ref": "342"
+                "$ref": "347"
               },
               "ErrorBehavior": 0,
               "Attempts": 1
@@ -2593,7 +2603,7 @@
           ]
         },
         "Triggers": {
-          "$id": "354",
+          "$id": "359",
           "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
           "$values": []
         },
@@ -2606,7 +2616,7 @@
     ]
   },
   "Triggers": {
-    "$id": "355",
+    "$id": "360",
     "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.Trigger.ISequenceTrigger, NINA.Sequencer]], System.ObjectModel",
     "$values": []
   },

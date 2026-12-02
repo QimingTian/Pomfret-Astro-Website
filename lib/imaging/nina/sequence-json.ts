@@ -7,16 +7,26 @@ import classicSingleTemplate from '@/Classic DSO Imaging Sequence.json'
 import classicMultiTemplate from '@/Classic DSO Imaging Sequence Multi Filter.json'
 import asteroidOccultationTemplate from '@/Asteroid Occultation Sequence.json'
 import variableStarTemplate from '@/Variable Star Sequence.json'
+import exoplanetTemplate from '@/Exoplanet Sequence.json'
 import {
   OCCULTATION_FILTER,
   occultationSubExposureSeconds,
 } from '@/lib/occultation/plan'
-import type { ImagingSequenceTemplate } from '@/lib/imaging/sequence-template'
+import {
+  type ImagingSequenceTemplate,
+  usesVariableStarSequenceTemplate,
+} from '@/lib/imaging/sequence-template'
+import {
+  resolveVariableStarFrameIntervalMinutes,
+  variableStarFrameIntervalSeconds,
+} from '@/lib/imaging/nina/variable-star-frame-interval'
+import { resolveExoplanetFrameIntervalSeconds } from '@/lib/exoplanet/frame-interval'
 
 const TEMPLATE_SINGLE_JSON = classicSingleTemplate as Record<string, unknown>
 const TEMPLATE_MULTI_JSON = classicMultiTemplate as Record<string, unknown>
 const TEMPLATE_ASTEROID_JSON = asteroidOccultationTemplate as Record<string, unknown>
 const TEMPLATE_VARIABLE_STAR_JSON = variableStarTemplate as Record<string, unknown>
+const TEMPLATE_EXOPLANET_JSON = exoplanetTemplate as Record<string, unknown>
 
 export interface NinaSequenceParams {
   raHoursDecimal: number
@@ -40,6 +50,10 @@ export interface NinaSequenceParams {
   variableStarSessionEndMs?: number
   /** ExoPlanets CalculateExposureTime TargetADU (0–1 full well); set from amplitude on the server. */
   variableStarTargetAdu?: number
+  /** Minutes between variable-star frames (fills WaitForTimeSpan.Time as seconds). */
+  variableStarFrameIntervalMinutes?: number
+  /** Absolute WaitForTimeSpan seconds (exoplanet cadence). Overrides minutes when set. */
+  frameIntervalSeconds?: number
   cameraCoolingTempC?: number
 }
 
@@ -465,6 +479,21 @@ function applyVariableStarTargetAdu(dso: Record<string, unknown>, targetAdu: num
   if (calc) calc['TargetADU'] = targetAdu
 }
 
+function applyWaitForTimeSpanSeconds(dso: Record<string, unknown>, seconds: number) {
+  const wait = findFirstByType(dso, 'NINA.Sequencer.SequenceItem.Utility.WaitForTimeSpan')
+  if (!wait) throw new Error('Template: WaitForTimeSpan not found')
+  wait['Time'] = seconds + 0.0
+}
+
+function applyVariableStarFrameInterval(dso: Record<string, unknown>, intervalMinutes: unknown) {
+  const minutes = resolveVariableStarFrameIntervalMinutes(intervalMinutes)
+  applyWaitForTimeSpanSeconds(dso, variableStarFrameIntervalSeconds(minutes))
+}
+
+function applyExoplanetFrameInterval(dso: Record<string, unknown>, intervalSeconds: unknown) {
+  applyWaitForTimeSpanSeconds(dso, resolveExoplanetFrameIntervalSeconds(intervalSeconds))
+}
+
 /**
  * Loads the repo template JSON, clones it, and overwrites only:
  * - Target.InputCoordinates + Center.Coordinates (RA/Dec in NINA HMS / DMS)
@@ -478,9 +507,12 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
   const templateKind: ImagingSequenceTemplate =
     params.templateKind === 'variable_star'
       ? 'variable_star'
-      : params.templateKind === 'asteroid_occultation'
-        ? 'asteroid_occultation'
-        : 'dso'
+      : params.templateKind === 'exoplanet'
+        ? 'exoplanet'
+        : params.templateKind === 'asteroid_occultation'
+          ? 'asteroid_occultation'
+          : 'dso'
+  const vsLike = usesVariableStarSequenceTemplate(templateKind)
   const normalizedPlans =
     templateKind === 'asteroid_occultation'
       ? [
@@ -504,13 +536,15 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
           ]
 
   const templateRoot =
-    templateKind === 'variable_star'
-      ? TEMPLATE_VARIABLE_STAR_JSON
-      : templateKind === 'asteroid_occultation'
-        ? TEMPLATE_ASTEROID_JSON
-        : normalizedPlans.length > 1
-          ? TEMPLATE_MULTI_JSON
-          : TEMPLATE_SINGLE_JSON
+    templateKind === 'exoplanet'
+      ? TEMPLATE_EXOPLANET_JSON
+      : templateKind === 'variable_star'
+        ? TEMPLATE_VARIABLE_STAR_JSON
+        : templateKind === 'asteroid_occultation'
+          ? TEMPLATE_ASTEROID_JSON
+          : normalizedPlans.length > 1
+            ? TEMPLATE_MULTI_JSON
+            : TEMPLATE_SINGLE_JSON
   const root = structuredClone(templateRoot) as Record<string, unknown>
   const usedIds = new Set<number>()
 
@@ -564,12 +598,17 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
     }
   }
 
-  if (templateKind === 'variable_star') {
+  if (vsLike) {
     if (typeof params.variableStarSessionEndMs === 'number' && Number.isFinite(params.variableStarSessionEndMs)) {
       applyVariableStarLoopUntil(dso, params.variableStarSessionEndMs)
     }
     if (typeof params.variableStarTargetAdu === 'number' && Number.isFinite(params.variableStarTargetAdu)) {
       applyVariableStarTargetAdu(dso, params.variableStarTargetAdu)
+    }
+    if (templateKind === 'exoplanet') {
+      applyExoplanetFrameInterval(dso, params.frameIntervalSeconds)
+    } else {
+      applyVariableStarFrameInterval(dso, params.variableStarFrameIntervalMinutes)
     }
     const switchFilter = findFirstByType(dsoItemValues, 'NINA.Sequencer.SequenceItem.FilterWheel.SwitchFilter')
     if (!switchFilter) throw new Error('Template: SwitchFilter not found')
@@ -665,7 +704,7 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
     dsoItems['$values'] = rebuilt
   }
 
-  if (templateKind === 'variable_star') {
+  if (vsLike) {
     const smartExposure = findFirstByType(dso, 'NINA.Sequencer.SequenceItem.Imaging.SmartExposure')
     if (!smartExposure) throw new Error('Template: variable star SmartExposure not found')
     const triggers = asArray(asRecord(smartExposure['Triggers'])['$values'])
@@ -685,7 +724,7 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
       OutputMode: params.outputMode ?? 'raw_zip',
       SequenceTemplate: templateKind,
       FilterName:
-        templateKind === 'variable_star'
+        vsLike
           ? 'G'
           : templateKind === 'asteroid_occultation'
             ? OCCULTATION_FILTER

@@ -51,8 +51,14 @@ export type SessionBoardEntry = {
   scheduleBarEndMs?: number | null
   /** Multi-night DSO project (board id = project id). */
   projectMode?: boolean
-  sequenceTemplate?: 'dso' | 'variable_star' | 'asteroid_occultation'
+  sequenceTemplate?: 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
   variableStarAmplitudeMag?: number | null
+  variableStarFrameIntervalMinutes?: number | null
+  exoplanetPeriodDays?: number | null
+  exoplanetTransitMidJd?: number | null
+  exoplanetTransitDurationHours?: number | null
+  exoplanetDepthPct?: number | null
+  frameIntervalSeconds?: number | null
 }
 
 function boardKvKey(): string {
@@ -123,9 +129,23 @@ function normalizeEntries(raw: unknown): SessionBoardEntry[] {
         typeof (e as SessionBoardEntry).scheduleBarEndMs === 'number') &&
       ((e as SessionBoardEntry).sequenceTemplate == null ||
         (e as SessionBoardEntry).sequenceTemplate === 'dso' ||
-        (e as SessionBoardEntry).sequenceTemplate === 'variable_star') &&
+        (e as SessionBoardEntry).sequenceTemplate === 'variable_star' ||
+        (e as SessionBoardEntry).sequenceTemplate === 'exoplanet' ||
+        (e as SessionBoardEntry).sequenceTemplate === 'asteroid_occultation') &&
       ((e as SessionBoardEntry).variableStarAmplitudeMag == null ||
-        typeof (e as SessionBoardEntry).variableStarAmplitudeMag === 'number')
+        typeof (e as SessionBoardEntry).variableStarAmplitudeMag === 'number') &&
+      ((e as SessionBoardEntry).variableStarFrameIntervalMinutes == null ||
+        typeof (e as SessionBoardEntry).variableStarFrameIntervalMinutes === 'number') &&
+      ((e as SessionBoardEntry).exoplanetPeriodDays == null ||
+        typeof (e as SessionBoardEntry).exoplanetPeriodDays === 'number') &&
+      ((e as SessionBoardEntry).exoplanetTransitMidJd == null ||
+        typeof (e as SessionBoardEntry).exoplanetTransitMidJd === 'number') &&
+      ((e as SessionBoardEntry).exoplanetTransitDurationHours == null ||
+        typeof (e as SessionBoardEntry).exoplanetTransitDurationHours === 'number') &&
+      ((e as SessionBoardEntry).exoplanetDepthPct == null ||
+        typeof (e as SessionBoardEntry).exoplanetDepthPct === 'number') &&
+      ((e as SessionBoardEntry).frameIntervalSeconds == null ||
+        typeof (e as SessionBoardEntry).frameIntervalSeconds === 'number')
   )
 }
 
@@ -311,8 +331,14 @@ export async function boardUpsertInProgress(input: {
   sessionPasswordHash?: string
   userId?: string
   projectMode?: boolean
-  sequenceTemplate?: 'dso' | 'variable_star' | 'asteroid_occultation'
+  sequenceTemplate?: 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
   variableStarAmplitudeMag?: number | null
+  variableStarFrameIntervalMinutes?: number | null
+  exoplanetPeriodDays?: number | null
+  exoplanetTransitMidJd?: number | null
+  exoplanetTransitDurationHours?: number | null
+  exoplanetDepthPct?: number | null
+  frameIntervalSeconds?: number | null
 }): Promise<void> {
   const ts = new Date().toISOString()
   const prev = await readEntries()
@@ -351,6 +377,7 @@ export async function boardUpsertInProgress(input: {
     ...(input.projectMode ? { projectMode: true as const } : {}),
     ...(input.sequenceTemplate === 'variable_star' ||
     input.sequenceTemplate === 'dso' ||
+    input.sequenceTemplate === 'exoplanet' ||
     input.sequenceTemplate === 'asteroid_occultation'
       ? { sequenceTemplate: input.sequenceTemplate }
       : {}),
@@ -358,6 +385,36 @@ export async function boardUpsertInProgress(input: {
     typeof input.variableStarAmplitudeMag === 'number' &&
     Number.isFinite(input.variableStarAmplitudeMag)
       ? { variableStarAmplitudeMag: input.variableStarAmplitudeMag }
+      : {}),
+    ...(input.sequenceTemplate === 'variable_star' &&
+    typeof input.variableStarFrameIntervalMinutes === 'number' &&
+    Number.isFinite(input.variableStarFrameIntervalMinutes)
+      ? { variableStarFrameIntervalMinutes: input.variableStarFrameIntervalMinutes }
+      : {}),
+    ...(input.sequenceTemplate === 'exoplanet' &&
+    typeof input.exoplanetPeriodDays === 'number' &&
+    Number.isFinite(input.exoplanetPeriodDays)
+      ? { exoplanetPeriodDays: input.exoplanetPeriodDays }
+      : {}),
+    ...(input.sequenceTemplate === 'exoplanet' &&
+    typeof input.exoplanetTransitMidJd === 'number' &&
+    Number.isFinite(input.exoplanetTransitMidJd)
+      ? { exoplanetTransitMidJd: input.exoplanetTransitMidJd }
+      : {}),
+    ...(input.sequenceTemplate === 'exoplanet' &&
+    typeof input.exoplanetTransitDurationHours === 'number' &&
+    Number.isFinite(input.exoplanetTransitDurationHours)
+      ? { exoplanetTransitDurationHours: input.exoplanetTransitDurationHours }
+      : {}),
+    ...(input.sequenceTemplate === 'exoplanet' &&
+    (input.exoplanetDepthPct === null ||
+      (typeof input.exoplanetDepthPct === 'number' && Number.isFinite(input.exoplanetDepthPct)))
+      ? { exoplanetDepthPct: input.exoplanetDepthPct }
+      : {}),
+    ...(input.sequenceTemplate === 'exoplanet' &&
+    typeof input.frameIntervalSeconds === 'number' &&
+    Number.isFinite(input.frameIntervalSeconds)
+      ? { frameIntervalSeconds: input.frameIntervalSeconds }
       : {}),
   }
 

@@ -8,6 +8,11 @@ import {
   type ObservatoryHms,
 } from '@/lib/imaging/nina/sequence-json'
 import { variableStarTargetAduFromAmplitude } from '@/lib/imaging/nina/variable-star-target-adu'
+import { resolveVariableStarFrameIntervalMinutes } from '@/lib/imaging/nina/variable-star-frame-interval'
+import { exoplanetTargetAduFromDepthPct } from '@/lib/imaging/nina/exoplanet-target-adu'
+import { resolveExoplanetFrameIntervalSeconds } from '@/lib/exoplanet/frame-interval'
+import { exoplanetWindowFromQueueRow } from '@/lib/exoplanet/submission'
+import { usesVariableStarSequenceTemplate } from '@/lib/imaging/sequence-template'
 import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
 import { OCCULTATION_FILTER } from '@/lib/occultation/plan'
 import {
@@ -135,7 +140,11 @@ export function sequenceParamsFromQueueRequest(r: ImagingRequest): NinaAgentRunP
   const params: NinaAgentRunParams = {
     raHoursDecimal: r.raHours,
     decDegDecimal: r.decDeg,
-    filterName: templateKind === 'variable_star' ? 'G' : templateKind === 'asteroid_occultation' ? OCCULTATION_FILTER : r.filter,
+    filterName: usesVariableStarSequenceTemplate(templateKind)
+      ? 'G'
+      : templateKind === 'asteroid_occultation'
+        ? OCCULTATION_FILTER
+        : r.filter,
     exposureSeconds: r.exposureSeconds,
     exposureCount: r.count,
     pomfretQueueId: r.id,
@@ -144,7 +153,7 @@ export function sequenceParamsFromQueueRequest(r: ImagingRequest): NinaAgentRunP
     ditherEnabled: templateKind === 'dso' && r.ditherEnabled === true,
     cameraCoolingTempC: r.cameraCoolingTempC,
     targetName: r.target ?? undefined,
-    ...(templateKind === 'variable_star'
+    ...(usesVariableStarSequenceTemplate(templateKind)
       ? {
           filterPlans: [
             {
@@ -171,6 +180,22 @@ export function sequenceParamsFromQueueRequest(r: ImagingRequest): NinaAgentRunP
       params.variableStarWindow = { end: observatoryHmsFromUtcMs(endMs) }
     }
     params.variableStarTargetAdu = variableStarTargetAduFromAmplitude(r.variableStarAmplitudeMag)
+    params.variableStarFrameIntervalMinutes = resolveVariableStarFrameIntervalMinutes(
+      r.variableStarFrameIntervalMinutes
+    )
+  }
+  if (templateKind === 'exoplanet') {
+    // Prefer plannedStart + estimate. Recomputing "next transit from now" after mid-transit
+    // jumps to the following orbit and would set Until days too late.
+    const scheduledEnd = queueSessionScheduledEndMs(r)
+    const liveWindow = exoplanetWindowFromQueueRow(r)
+    const endMs = scheduledEnd ?? liveWindow?.sessionEndMs ?? null
+    if (endMs != null) {
+      params.variableStarSessionEndMs = endMs
+      params.variableStarWindow = { end: observatoryHmsFromUtcMs(endMs) }
+    }
+    params.variableStarTargetAdu = exoplanetTargetAduFromDepthPct(r.exoplanetDepthPct)
+    params.frameIntervalSeconds = resolveExoplanetFrameIntervalSeconds(r.frameIntervalSeconds)
   }
   return params
 }

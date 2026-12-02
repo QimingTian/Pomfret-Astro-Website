@@ -12,6 +12,8 @@ import { weatherPermittedCoverageMs, weatherCoverageOk, type TimeInterval } from
 import { moonBlockedFilters } from '@/lib/moon-avoidance'
 import { occultationExposurePlan } from '@/lib/occultation/plan'
 import type { ImagingSequenceTemplate } from '@/lib/imaging/sequence-template'
+import { exoplanetWindowFromQueueRow } from '@/lib/exoplanet/submission'
+import { usesVariableStarSequenceTemplate } from '@/lib/imaging/sequence-template'
 
 export type { ProjectSubSessionOccupancy }
 
@@ -36,11 +38,15 @@ export type SchedulePendingRow = {
   ditherEnabled?: boolean
   status?: string
   plannedStartIso?: string | null
-  /** Variable-star and occultation sessions are exempt from moon avoidance. */
+  /** Variable-star / exoplanet / occultation sessions are exempt from moon avoidance. */
   sequenceTemplate?: ImagingSequenceTemplate
   /** Predicted occultation instant. The only legal start is 22 minutes before this. */
   occultationEventIso?: string | null
   occultationDurationSeconds?: number | null
+  /** Exoplanet Archive ephemeris for locked transit window. */
+  exoplanetPeriodDays?: number | null
+  exoplanetTransitMidJd?: number | null
+  exoplanetTransitDurationHours?: number | null
 }
 
 type FreeInterval = { startMs: number; endMs: number }
@@ -214,6 +220,9 @@ export function estimateDurationSeconds(
     | 'sequenceTemplate'
     | 'occultationEventIso'
     | 'occultationDurationSeconds'
+    | 'exoplanetPeriodDays'
+    | 'exoplanetTransitMidJd'
+    | 'exoplanetTransitDurationHours'
   >
 ): number {
   if (req.sequenceTemplate === 'asteroid_occultation') {
@@ -228,6 +237,13 @@ export function estimateDurationSeconds(
         req.exposureSeconds
       ).estimatedDurationSeconds
     }
+  }
+  if (req.sequenceTemplate === 'exoplanet') {
+    if (typeof req.estimatedDurationSeconds === 'number' && Number.isFinite(req.estimatedDurationSeconds)) {
+      return Math.max(60, req.estimatedDurationSeconds)
+    }
+    const window = exoplanetWindowFromQueueRow(req)
+    if (window) return window.estimatedDurationSeconds
   }
   if (typeof req.estimatedDurationSeconds === 'number' && Number.isFinite(req.estimatedDurationSeconds)) {
     return Math.max(60, req.estimatedDurationSeconds)
@@ -338,6 +354,87 @@ function fixedOccultationInsight(
     status: 'scheduled',
     plannedStartIso: new Date(startMs).toISOString(),
     reasons: ['Scheduled at the fixed occultation start, 22 minutes before the event.'],
+  }
+}
+
+function fixedExoplanetInsight(
+  req: SchedulePendingRow,
+  freeIntervals: FreeInterval[],
+  weatherPermittedIntervals: TimeInterval[],
+  nowMs: number,
+  windowStartMs: number,
+  deadlineMs: number
+): ScheduleInsight {
+  const window = exoplanetWindowFromQueueRow(req, nowMs)
+  if (!window) {
+    return {
+      status: 'unscheduled',
+      plannedStartIso: null,
+      reasons: ['Exoplanet transit ephemeris is missing or invalid.'],
+    }
+  }
+  const startMs = window.plannedStartMs
+  const endMs = window.sessionEndMs
+  if (endMs <= nowMs) {
+    return {
+      status: 'unscheduled',
+      plannedStartIso: null,
+      reasons: ['The exoplanet transit window has already ended.'],
+    }
+  }
+  if (endMs > deadlineMs) {
+    return {
+      status: 'unscheduled',
+      plannedStartIso: null,
+      reasons: [
+        'The exoplanet transit window ends after the safe scheduling cutoff (nautical dawn or two hours before forecast precipitation).',
+      ],
+    }
+  }
+  if (startMs < windowStartMs && nowMs < windowStartMs) {
+    return {
+      status: 'unscheduled',
+      plannedStartIso: null,
+      reasons: ["The T−30m lead starts before tonight's scheduling window."],
+    }
+  }
+  const hasRaDec =
+    typeof req.raHours === 'number' &&
+    Number.isFinite(req.raHours) &&
+    typeof req.decDeg === 'number' &&
+    Number.isFinite(req.decDeg)
+  if (hasRaDec && !altitudeSessionCoverageOk(req.raHours!, req.decDeg!, startMs, endMs)) {
+    return {
+      status: 'unscheduled',
+      plannedStartIso: null,
+      reasons: ['Star altitude stays below 30° for part of the fixed exoplanet transit window.'],
+    }
+  }
+  const weatherCoveredMs = weatherPermittedCoverageMs(weatherPermittedIntervals, startMs, endMs)
+  const durationMs = endMs - startMs
+  if (!weatherCoverageOk(weatherPermittedIntervals, startMs, endMs)) {
+    const pct = durationMs > 0 ? (weatherCoveredMs / durationMs) * 100 : 0
+    return {
+      status: 'unscheduled',
+      plannedStartIso: null,
+      reasons: [
+        `Weather-permitted coverage over the fixed exoplanet window is ${pct.toFixed(0)}% (required >= 90%).`,
+      ],
+    }
+  }
+  const occupyStart = Math.max(startMs, nowMs, windowStartMs)
+  const holder = freeIntervals.find((interval) => occupyStart >= interval.startMs && endMs <= interval.endMs)
+  if (!holder) {
+    return {
+      status: 'unscheduled',
+      plannedStartIso: null,
+      reasons: ['The fixed exoplanet transit window is blocked by another session.'],
+    }
+  }
+  return {
+    status: 'scheduled',
+    plannedStartIso: new Date(startMs).toISOString(),
+    reasons: ['Scheduled at ingress − 30 minutes for the next transit.'],
   }
 }
 
@@ -493,6 +590,62 @@ export function computeScheduleInsight(
     }
   }
 
+  const exoplanetRows = ordered
+    .filter((row) => row.sequenceTemplate === 'exoplanet')
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const exoplanetInsight = new Map<string, ScheduleInsight>()
+  for (const row of exoplanetRows) {
+    const publishedStartMs =
+      row.id === targetId && publishedStartMsForTarget != null
+        ? publishedStartMsForTarget
+        : row.plannedStartIso != null && Number.isFinite(Date.parse(row.plannedStartIso))
+          ? Date.parse(row.plannedStartIso)
+          : null
+    const publishedEndMs =
+      publishedStartMs != null
+        ? publishedStartMs + estimateDurationSeconds(row) * 1000
+        : null
+    // Keep a still-active locked window. Re-running nextTransitMidMs after mid-transit
+    // would jump to the next orbit and unschedule an in-progress / soon-to-start session.
+    const keepPublished =
+      publishedStartMs != null &&
+      publishedEndMs != null &&
+      publishedEndMs > nowMs &&
+      (row.id === targetId
+        ? publishedStartMsForTarget != null
+        : row.status === 'scheduled')
+    if (keepPublished) {
+      exoplanetInsight.set(row.id, {
+        status: 'scheduled',
+        plannedStartIso: new Date(publishedStartMs!).toISOString(),
+        reasons: ['Scheduled at ingress − 30 minutes for the next transit.'],
+      })
+      if (row.id !== targetId) {
+        freeIntervals = subtractOccupiedFromFree(freeIntervals, {
+          startMs: publishedStartMs!,
+          endMs: publishedEndMs!,
+        })
+      }
+      continue
+    }
+    const decision = fixedExoplanetInsight(
+      row,
+      freeIntervals,
+      weatherPermittedIntervals,
+      nowMs,
+      windowStartMs,
+      deadlineMs
+    )
+    exoplanetInsight.set(row.id, decision)
+    if (decision.status === 'scheduled' && decision.plannedStartIso) {
+      const startMs = Date.parse(decision.plannedStartIso)
+      freeIntervals = subtractOccupiedFromFree(freeIntervals, {
+        startMs,
+        endMs: startMs + estimateDurationSeconds(row) * 1000,
+      })
+    }
+  }
+
   const targetRow = ordered.find((row) => row.id === targetId)
   if (targetRow?.sequenceTemplate === 'asteroid_occultation') {
     return (
@@ -503,6 +656,15 @@ export function computeScheduleInsight(
       }
     )
   }
+  if (targetRow?.sequenceTemplate === 'exoplanet') {
+    return (
+      exoplanetInsight.get(targetId) ?? {
+        status: 'unscheduled',
+        plannedStartIso: null,
+        reasons: ['Exoplanet transit ephemeris is missing or invalid.'],
+      }
+    )
+  }
 
   const simulatedPlacements: SimulatedPlacement[] = []
 
@@ -510,6 +672,7 @@ export function computeScheduleInsight(
     const req = ordered[reqIndex]!
     if (req.projectMode === true) continue
     if (req.sequenceTemplate === 'asteroid_occultation') continue
+    if (req.sequenceTemplate === 'exoplanet') continue
     if (
       req.status === 'scheduled' &&
       req.plannedStartIso != null &&
@@ -542,7 +705,7 @@ export function computeScheduleInsight(
       Number.isFinite(req.raHours) &&
       typeof req.decDeg === 'number' &&
       Number.isFinite(req.decDeg)
-    const moonExempt = req.sequenceTemplate === 'variable_star'
+    const moonExempt = usesVariableStarSequenceTemplate(req.sequenceTemplate)
 
     const moonBlockedForWindow = (startMs: number, endMs: number): string[] => {
       if (moonExempt || !hasRaDec || !req.filterPlans?.length) return []

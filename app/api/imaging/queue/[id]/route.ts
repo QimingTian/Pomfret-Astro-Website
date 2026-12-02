@@ -205,6 +205,36 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
         : b.variableStarAmplitudeMag === null
           ? null
           : undefined,
+    variableStarFrameIntervalMinutes:
+      typeof b.variableStarFrameIntervalMinutes === 'number' &&
+      Number.isFinite(b.variableStarFrameIntervalMinutes)
+        ? b.variableStarFrameIntervalMinutes
+        : b.variableStarFrameIntervalMinutes === null
+          ? null
+          : undefined,
+    exoplanetPeriodDays:
+      typeof b.exoplanetPeriodDays === 'number' && Number.isFinite(b.exoplanetPeriodDays)
+        ? b.exoplanetPeriodDays
+        : undefined,
+    exoplanetTransitMidJd:
+      typeof b.exoplanetTransitMidJd === 'number' && Number.isFinite(b.exoplanetTransitMidJd)
+        ? b.exoplanetTransitMidJd
+        : undefined,
+    exoplanetTransitDurationHours:
+      typeof b.exoplanetTransitDurationHours === 'number' &&
+      Number.isFinite(b.exoplanetTransitDurationHours)
+        ? b.exoplanetTransitDurationHours
+        : undefined,
+    exoplanetDepthPct:
+      typeof b.exoplanetDepthPct === 'number' && Number.isFinite(b.exoplanetDepthPct)
+        ? b.exoplanetDepthPct
+        : b.exoplanetDepthPct === null
+          ? null
+          : undefined,
+    frameIntervalSeconds:
+      typeof b.frameIntervalSeconds === 'number' && Number.isFinite(b.frameIntervalSeconds)
+        ? b.frameIntervalSeconds
+        : undefined,
   }
 
   const updated = await updatePendingRequestById(id, payload)

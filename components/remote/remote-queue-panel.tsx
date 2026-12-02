@@ -14,7 +14,7 @@ export type RemoteQueuePanelItem = {
   createdAt: string
   userId?: string | null
   email?: string | null
-  sessionType?: 'dso' | 'variable_star' | 'asteroid_occultation'
+  sessionType?: 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
   projectMode?: boolean
   mosaicMode?: boolean
   adminApprovalPending?: boolean

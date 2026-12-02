@@ -71,6 +71,7 @@ test('projectFilterFrameProgress labels mosaic filters as Panel N -- filter', ()
 
 test('isOpenEndedVariableStarSession detects template and legacy G×1 plan', () => {
   assert.equal(isOpenEndedVariableStarSession({ sequenceTemplate: 'variable_star' }), true)
+  assert.equal(isOpenEndedVariableStarSession({ sequenceTemplate: 'exoplanet' }), true)
   assert.equal(isOpenEndedVariableStarSession({ sequenceTemplate: 'dso', filterPlans: [{ filterName: 'G', exposureSeconds: 30, count: 1 }] }), false)
   assert.equal(
     isOpenEndedVariableStarSession({

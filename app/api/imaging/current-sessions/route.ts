@@ -75,11 +75,17 @@ export async function GET(request: NextRequest) {
     downloadPath?: string
     hasPreview?: boolean
     previewPath?: string
-    sessionType?: 'dso' | 'variable_star' | 'asteroid_occultation'
+    sessionType?: 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
     occultationEventIso?: string | null
     occultationDurationSeconds?: number | null
     occultationEventId?: string | null
     variableStarAmplitudeMag?: number | null
+    variableStarFrameIntervalMinutes?: number | null
+    exoplanetPeriodDays?: number | null
+    exoplanetTransitMidJd?: number | null
+    exoplanetTransitDurationHours?: number | null
+    exoplanetDepthPct?: number | null
+    frameIntervalSeconds?: number | null
     projectMode?: boolean
     mosaicMode?: boolean
     adminApprovalPending?: boolean
@@ -258,6 +264,32 @@ export async function GET(request: NextRequest) {
       Number.isFinite(p.variableStarAmplitudeMag)
         ? { variableStarAmplitudeMag: p.variableStarAmplitudeMag }
         : {}),
+      ...(p.sequenceTemplate === 'variable_star' &&
+      typeof p.variableStarFrameIntervalMinutes === 'number' &&
+      Number.isFinite(p.variableStarFrameIntervalMinutes)
+        ? { variableStarFrameIntervalMinutes: p.variableStarFrameIntervalMinutes }
+        : {}),
+      ...(p.sequenceTemplate === 'exoplanet'
+        ? {
+            ...(typeof p.exoplanetPeriodDays === 'number' && Number.isFinite(p.exoplanetPeriodDays)
+              ? { exoplanetPeriodDays: p.exoplanetPeriodDays }
+              : {}),
+            ...(typeof p.exoplanetTransitMidJd === 'number' && Number.isFinite(p.exoplanetTransitMidJd)
+              ? { exoplanetTransitMidJd: p.exoplanetTransitMidJd }
+              : {}),
+            ...(typeof p.exoplanetTransitDurationHours === 'number' &&
+            Number.isFinite(p.exoplanetTransitDurationHours)
+              ? { exoplanetTransitDurationHours: p.exoplanetTransitDurationHours }
+              : {}),
+            ...(p.exoplanetDepthPct === null ||
+            (typeof p.exoplanetDepthPct === 'number' && Number.isFinite(p.exoplanetDepthPct))
+              ? { exoplanetDepthPct: p.exoplanetDepthPct }
+              : {}),
+            ...(typeof p.frameIntervalSeconds === 'number' && Number.isFinite(p.frameIntervalSeconds)
+              ? { frameIntervalSeconds: p.frameIntervalSeconds }
+              : {}),
+          }
+        : {}),
       scheduleStripNightKey: null,
       scheduleBarStartMs: null,
       scheduleBarEndMs: null,
@@ -328,14 +360,41 @@ export async function GET(request: NextRequest) {
         sessionType:
           b.sequenceTemplate === 'asteroid_occultation'
             ? 'asteroid_occultation'
-            : isOpenEndedVariableStarSession({
-                sequenceTemplate: b.sequenceTemplate,
-                filterPlans: b.filterPlans,
-              })
-              ? 'variable_star'
-              : 'dso',
+            : b.sequenceTemplate === 'exoplanet'
+              ? 'exoplanet'
+              : isOpenEndedVariableStarSession({
+                  sequenceTemplate: b.sequenceTemplate,
+                  filterPlans: b.filterPlans,
+                })
+                ? 'variable_star'
+                : 'dso',
         ...(typeof b.variableStarAmplitudeMag === 'number' && Number.isFinite(b.variableStarAmplitudeMag)
           ? { variableStarAmplitudeMag: b.variableStarAmplitudeMag }
+          : {}),
+        ...(typeof b.variableStarFrameIntervalMinutes === 'number' &&
+        Number.isFinite(b.variableStarFrameIntervalMinutes)
+          ? { variableStarFrameIntervalMinutes: b.variableStarFrameIntervalMinutes }
+          : {}),
+        ...(b.sequenceTemplate === 'exoplanet'
+          ? {
+              ...(typeof b.exoplanetPeriodDays === 'number' && Number.isFinite(b.exoplanetPeriodDays)
+                ? { exoplanetPeriodDays: b.exoplanetPeriodDays }
+                : {}),
+              ...(typeof b.exoplanetTransitMidJd === 'number' && Number.isFinite(b.exoplanetTransitMidJd)
+                ? { exoplanetTransitMidJd: b.exoplanetTransitMidJd }
+                : {}),
+              ...(typeof b.exoplanetTransitDurationHours === 'number' &&
+              Number.isFinite(b.exoplanetTransitDurationHours)
+                ? { exoplanetTransitDurationHours: b.exoplanetTransitDurationHours }
+                : {}),
+              ...(b.exoplanetDepthPct === null ||
+              (typeof b.exoplanetDepthPct === 'number' && Number.isFinite(b.exoplanetDepthPct))
+                ? { exoplanetDepthPct: b.exoplanetDepthPct }
+                : {}),
+              ...(typeof b.frameIntervalSeconds === 'number' && Number.isFinite(b.frameIntervalSeconds)
+                ? { frameIntervalSeconds: b.frameIntervalSeconds }
+                : {}),
+            }
           : {}),
         userId: b.userId ?? null,
         ...(b.projectMode === true

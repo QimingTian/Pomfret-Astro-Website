@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server'
 import { buildNinaSequenceJson } from '@/lib/build-nina-sequence-json'
 import { scheduledSessionEndMs } from '@/lib/imaging/nina/sequence-json'
 import { variableStarTargetAduFromAmplitude } from '@/lib/imaging/nina/variable-star-target-adu'
-import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
+import { resolveVariableStarFrameIntervalMinutes } from '@/lib/imaging/nina/variable-star-frame-interval'
+import { exoplanetTargetAduFromDepthPct } from '@/lib/imaging/nina/exoplanet-target-adu'
+import { resolveExoplanetFrameIntervalSeconds } from '@/lib/exoplanet/frame-interval'
+import {
+  imagingSequenceTemplate,
+  usesVariableStarSequenceTemplate,
+} from '@/lib/imaging/sequence-template'
 import {
   ninaAgentJobResponse,
   runJobFromProjectNight,
@@ -225,8 +231,9 @@ export async function collectActiveAdminForceRunSubSessionOccupancy(
 }
 
 function sequenceJsonFor(r: ImagingRequest): string | null {
-  if (r.ninaSequenceJson && r.sequenceTemplate !== 'variable_star') return r.ninaSequenceJson
+  if (r.ninaSequenceJson && !usesVariableStarSequenceTemplate(r.sequenceTemplate)) return r.ninaSequenceJson
   if (r.raHours != null && r.decDeg != null && r.filter) {
+    const templateKind = imagingSequenceTemplate(r.sequenceTemplate)
     return buildNinaSequenceJson({
       raHoursDecimal: r.raHours,
       decDegDecimal: r.decDeg,
@@ -234,15 +241,25 @@ function sequenceJsonFor(r: ImagingRequest): string | null {
       exposureSeconds: r.exposureSeconds,
       exposureCount: r.count,
       pomfretQueueId: r.id,
-      templateKind: imagingSequenceTemplate(r.sequenceTemplate),
+      templateKind,
       outputMode: r.outputMode,
       ditherEnabled: r.ditherEnabled === true,
       cameraCoolingTempC: r.cameraCoolingTempC,
       targetName: r.target ?? undefined,
       variableStarSessionEndMs: scheduledSessionEndMs(r) ?? undefined,
       variableStarTargetAdu:
-        r.sequenceTemplate === 'variable_star'
+        templateKind === 'variable_star'
           ? variableStarTargetAduFromAmplitude(r.variableStarAmplitudeMag)
+          : templateKind === 'exoplanet'
+            ? exoplanetTargetAduFromDepthPct(r.exoplanetDepthPct)
+            : undefined,
+      variableStarFrameIntervalMinutes:
+        templateKind === 'variable_star'
+          ? resolveVariableStarFrameIntervalMinutes(r.variableStarFrameIntervalMinutes)
+          : undefined,
+      frameIntervalSeconds:
+        templateKind === 'exoplanet'
+          ? resolveExoplanetFrameIntervalSeconds(r.frameIntervalSeconds)
           : undefined,
     })
   }
@@ -444,6 +461,35 @@ async function deliverForceRunQueueRow(row: ImagingRequest): Promise<NextRespons
     typeof consumed.variableStarAmplitudeMag === 'number' &&
     Number.isFinite(consumed.variableStarAmplitudeMag)
       ? { variableStarAmplitudeMag: consumed.variableStarAmplitudeMag }
+      : {}),
+    ...(consumed.sequenceTemplate === 'variable_star' &&
+    typeof consumed.variableStarFrameIntervalMinutes === 'number' &&
+    Number.isFinite(consumed.variableStarFrameIntervalMinutes)
+      ? { variableStarFrameIntervalMinutes: consumed.variableStarFrameIntervalMinutes }
+      : {}),
+    ...(consumed.sequenceTemplate === 'exoplanet'
+      ? {
+          ...(typeof consumed.exoplanetPeriodDays === 'number' &&
+          Number.isFinite(consumed.exoplanetPeriodDays)
+            ? { exoplanetPeriodDays: consumed.exoplanetPeriodDays }
+            : {}),
+          ...(typeof consumed.exoplanetTransitMidJd === 'number' &&
+          Number.isFinite(consumed.exoplanetTransitMidJd)
+            ? { exoplanetTransitMidJd: consumed.exoplanetTransitMidJd }
+            : {}),
+          ...(typeof consumed.exoplanetTransitDurationHours === 'number' &&
+          Number.isFinite(consumed.exoplanetTransitDurationHours)
+            ? { exoplanetTransitDurationHours: consumed.exoplanetTransitDurationHours }
+            : {}),
+          ...(consumed.exoplanetDepthPct === null ||
+          (typeof consumed.exoplanetDepthPct === 'number' && Number.isFinite(consumed.exoplanetDepthPct))
+            ? { exoplanetDepthPct: consumed.exoplanetDepthPct }
+            : {}),
+          ...(typeof consumed.frameIntervalSeconds === 'number' &&
+          Number.isFinite(consumed.frameIntervalSeconds)
+            ? { frameIntervalSeconds: consumed.frameIntervalSeconds }
+            : {}),
+        }
       : {}),
   })
   await boardMarkDownloaded(consumed.id)

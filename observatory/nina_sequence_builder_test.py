@@ -185,6 +185,7 @@ class NinaSequenceBuilderTests(unittest.TestCase):
                 "targetName": "CR Boo",
                 "variableStarWindow": {"end": {"hours": 4, "minutes": 30, "seconds": 0}},
                 "variableStarTargetAdu": 0.4,
+                "variableStarFrameIntervalMinutes": 3,
             }
         )
         target = None
@@ -213,6 +214,19 @@ class NinaSequenceBuilderTests(unittest.TestCase):
         self.assertEqual(calc["ExposureTimeFirst"], 10.0)
         self.assertEqual(calc["ExposureTimeMax"], 180.0)
         self.assertEqual(calc["TargetADU"], 0.4)
+        wait = None
+        stack2 = [target]
+        while stack2:
+            node = stack2.pop()
+            if isinstance(node, dict):
+                if "WaitForTimeSpan" in str(node.get("$type") or ""):
+                    wait = node
+                    break
+                stack2.extend(node.values())
+            elif isinstance(node, list):
+                stack2.extend(node)
+        self.assertIsNotNone(wait)
+        self.assertEqual(wait["Time"], 180.0)
         posts = []
         for v in values:
             if not isinstance(v, dict) or "HTTP.HttpClient" not in str(v.get("$type") or ""):

@@ -62,10 +62,12 @@ import { collectInProgressBoardOccupancy } from '@/lib/imaging/queue/in-progress
 export const runtime = 'nodejs'
 
 function queueCreatedAuditDetail(result: ImagingRequest): Record<string, unknown> {
+  const vsLike =
+    result.sequenceTemplate === 'variable_star' || result.sequenceTemplate === 'exoplanet'
   const base: Record<string, unknown> = {
     id: result.id,
     target: result.target,
-    filter: result.sequenceTemplate === 'variable_star' ? 'G' : result.filter,
+    filter: vsLike ? 'G' : result.filter,
     estimatedDurationSeconds: result.estimatedDurationSeconds ?? null,
     outputMode: result.outputMode ?? 'raw_zip',
     ditherEnabled: result.ditherEnabled === true,
@@ -73,7 +75,7 @@ function queueCreatedAuditDetail(result: ImagingRequest): Record<string, unknown
     lastName: result.lastName ?? null,
     email: result.email ?? null,
   }
-  if (result.sequenceTemplate === 'variable_star') {
+  if (vsLike) {
     return base
   }
   return {
@@ -225,6 +227,36 @@ export async function POST(request: NextRequest) {
         : b.variableStarAmplitudeMag === null
           ? null
           : undefined,
+    variableStarFrameIntervalMinutes:
+      typeof b.variableStarFrameIntervalMinutes === 'number' &&
+      Number.isFinite(b.variableStarFrameIntervalMinutes)
+        ? b.variableStarFrameIntervalMinutes
+        : b.variableStarFrameIntervalMinutes === null
+          ? null
+          : undefined,
+    exoplanetPeriodDays:
+      typeof b.exoplanetPeriodDays === 'number' && Number.isFinite(b.exoplanetPeriodDays)
+        ? b.exoplanetPeriodDays
+        : undefined,
+    exoplanetTransitMidJd:
+      typeof b.exoplanetTransitMidJd === 'number' && Number.isFinite(b.exoplanetTransitMidJd)
+        ? b.exoplanetTransitMidJd
+        : undefined,
+    exoplanetTransitDurationHours:
+      typeof b.exoplanetTransitDurationHours === 'number' &&
+      Number.isFinite(b.exoplanetTransitDurationHours)
+        ? b.exoplanetTransitDurationHours
+        : undefined,
+    exoplanetDepthPct:
+      typeof b.exoplanetDepthPct === 'number' && Number.isFinite(b.exoplanetDepthPct)
+        ? b.exoplanetDepthPct
+        : b.exoplanetDepthPct === null
+          ? null
+          : undefined,
+    frameIntervalSeconds:
+      typeof b.frameIntervalSeconds === 'number' && Number.isFinite(b.frameIntervalSeconds)
+        ? b.frameIntervalSeconds
+        : undefined,
   }
 
   const whenClosedBehavior =

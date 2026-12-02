@@ -10,7 +10,13 @@ import { getRequestById } from '@/lib/imaging-queue-store'
 import { buildNinaSequenceJson } from '@/lib/build-nina-sequence-json'
 import { scheduledSessionEndMs } from '@/lib/imaging/nina/sequence-json'
 import { variableStarTargetAduFromAmplitude } from '@/lib/imaging/nina/variable-star-target-adu'
-import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
+import { resolveVariableStarFrameIntervalMinutes } from '@/lib/imaging/nina/variable-star-frame-interval'
+import { exoplanetTargetAduFromDepthPct } from '@/lib/imaging/nina/exoplanet-target-adu'
+import { resolveExoplanetFrameIntervalSeconds } from '@/lib/exoplanet/frame-interval'
+import {
+  imagingSequenceTemplate,
+  usesVariableStarSequenceTemplate,
+} from '@/lib/imaging/sequence-template'
 
 export const runtime = 'nodejs'
 
@@ -38,8 +44,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     )
   }
 
-  let sequenceJson =
-    row.sequenceTemplate === 'variable_star' ? undefined : row.ninaSequenceJson
+  const templateKind = imagingSequenceTemplate(row.sequenceTemplate)
+  let sequenceJson = usesVariableStarSequenceTemplate(templateKind)
+    ? undefined
+    : row.ninaSequenceJson
   if (!sequenceJson && row.raHours != null && row.decDeg != null && row.filter) {
     try {
       sequenceJson = buildNinaSequenceJson({
@@ -49,15 +57,25 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         exposureSeconds: row.exposureSeconds,
         exposureCount: row.count,
         pomfretQueueId: row.id,
-        templateKind: imagingSequenceTemplate(row.sequenceTemplate),
+        templateKind,
         outputMode: row.outputMode,
         ditherEnabled: row.ditherEnabled === true,
         cameraCoolingTempC: row.cameraCoolingTempC,
         targetName: row.target ?? undefined,
         variableStarSessionEndMs: scheduledSessionEndMs(row) ?? undefined,
         variableStarTargetAdu:
-          row.sequenceTemplate === 'variable_star'
+          templateKind === 'variable_star'
             ? variableStarTargetAduFromAmplitude(row.variableStarAmplitudeMag)
+            : templateKind === 'exoplanet'
+              ? exoplanetTargetAduFromDepthPct(row.exoplanetDepthPct)
+              : undefined,
+        variableStarFrameIntervalMinutes:
+          templateKind === 'variable_star'
+            ? resolveVariableStarFrameIntervalMinutes(row.variableStarFrameIntervalMinutes)
+            : undefined,
+        frameIntervalSeconds:
+          templateKind === 'exoplanet'
+            ? resolveExoplanetFrameIntervalSeconds(row.frameIntervalSeconds)
             : undefined,
       })
     } catch {

@@ -8,7 +8,7 @@ import { NightModeToggle } from '@/components/night-mode-toggle'
 import { ObservatorySiteProvider, useObservatorySite } from '@/components/observatory-site-provider'
 import {
   DASHBOARD_ABOUT_LINKS,
-  DASHBOARD_TOOL_LINKS,
+  DASHBOARD_SITE_TOOL_LINKS,
   DashboardAboutTrigger,
   DashboardToolsTrigger,
   ObservatorySiteHeaderShell,
@@ -55,12 +55,13 @@ function DashboardChrome({ children }: { children: React.ReactNode }) {
 
   const mobileNavItems = [
     ...DASHBOARD_ABOUT_LINKS,
-    ...(hasSite ? [...DASHBOARD_TOOL_LINKS] : []),
+    ...(hasSite ? [...DASHBOARD_SITE_TOOL_LINKS] : []),
     { href: accountHref, label: accountLabel },
   ]
 
   const navItemActive = (href: string) => {
     if (href === '/dashboard/about') return isHomePage
+    if (href === '/dashboard/remote') return pathname?.startsWith('/dashboard/remote') ?? false
     return pathname === href
   }
 
@@ -131,7 +132,7 @@ function DashboardChrome({ children }: { children: React.ReactNode }) {
                 })}
                 {!hasSite && (
                   <p className="px-3 py-2 text-sm text-apple-dark/70 dark:text-[#eee9dc]/70">
-                    Please Choose An Observatory First.
+                    Choose an observatory for Weather, Plan, and Remote.
                   </p>
                 )}
               </nav>

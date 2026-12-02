@@ -1,4 +1,4 @@
-export type RemoteSessionTypeV1 = 'dso' | 'variable_star' | 'asteroid_occultation'
+export type RemoteSessionTypeV1 = 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
 
 export type RemoteSavedSessionFormV1 = {
   sessionType: RemoteSessionTypeV1
@@ -16,8 +16,14 @@ export type RemoteSavedSessionFormV1 = {
   cameraCoolingTempC?: -10 | 0
   filterPlans: Array<{ filterName: string; count: string; exposureSeconds: string }>
   variableStarBlockHours: number
+  /** Minutes between variable-star frames (2–10). */
+  variableStarFrameIntervalMinutes?: number
   variableStarListSelection: string
   variableStarFilterSelection: string[]
+  /** Exoplanet shortlist selection + cadence (seconds). */
+  exoplanetListSelection?: string
+  exoplanetFilterSelection?: string[]
+  frameIntervalSeconds?: number
   catalogQuery: string
   occultationEventId?: string
 }

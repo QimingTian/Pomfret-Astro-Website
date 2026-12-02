@@ -353,6 +353,50 @@ def _apply_variable_star_target_adu(dso: dict[str, Any], target_adu: Any) -> Non
         calc["TargetADU"] = adu
 
 
+_VARIABLE_STAR_FRAME_INTERVAL_MINUTES = frozenset(range(2, 11))
+_VARIABLE_STAR_FRAME_INTERVAL_DEFAULT_MINUTES = 5
+
+
+def _resolve_variable_star_frame_interval_minutes(raw: Any) -> int:
+    try:
+        minutes = int(round(float(raw)))
+    except (TypeError, ValueError):
+        return _VARIABLE_STAR_FRAME_INTERVAL_DEFAULT_MINUTES
+    if minutes in _VARIABLE_STAR_FRAME_INTERVAL_MINUTES:
+        return minutes
+    return _VARIABLE_STAR_FRAME_INTERVAL_DEFAULT_MINUTES
+
+
+def _apply_wait_for_time_span_seconds(dso: dict[str, Any], seconds: float) -> None:
+    wait = _find_first_by_type(dso, "NINA.Sequencer.SequenceItem.Utility.WaitForTimeSpan")
+    if wait is None:
+        raise ValueError("Template: WaitForTimeSpan not found")
+    wait["Time"] = float(seconds)
+
+
+def _apply_variable_star_frame_interval(dso: dict[str, Any], interval_minutes: Any) -> None:
+    minutes = _resolve_variable_star_frame_interval_minutes(interval_minutes)
+    _apply_wait_for_time_span_seconds(dso, float(minutes) * 60.0)
+
+
+_EXOPLANET_FRAME_INTERVAL_SECONDS = frozenset({10, 30, 60, 120, 180})
+_EXOPLANET_FRAME_INTERVAL_DEFAULT_SECONDS = 30
+
+
+def _resolve_exoplanet_frame_interval_seconds(raw: Any) -> int:
+    try:
+        seconds = int(round(float(raw)))
+    except (TypeError, ValueError):
+        return _EXOPLANET_FRAME_INTERVAL_DEFAULT_SECONDS
+    if seconds in _EXOPLANET_FRAME_INTERVAL_SECONDS:
+        return seconds
+    return _EXOPLANET_FRAME_INTERVAL_DEFAULT_SECONDS
+
+
+def _apply_exoplanet_frame_interval(dso: dict[str, Any], interval_seconds: Any) -> None:
+    _apply_wait_for_time_span_seconds(dso, float(_resolve_exoplanet_frame_interval_seconds(interval_seconds)))
+
+
 def _apply_cooling(node: Any, temp_c: float) -> None:
     if isinstance(node, list):
         for item in node:
@@ -469,10 +513,13 @@ def build_run_sequence(params: dict[str, Any]) -> dict[str, Any]:
     raw_kind = params.get("templateKind")
     if raw_kind == "variable_star":
         kind = "variable_star"
+    elif raw_kind == "exoplanet":
+        kind = "exoplanet"
     elif raw_kind == "asteroid_occultation":
         kind = "asteroid_occultation"
     else:
         kind = "dso"
+    vs_like = kind in ("variable_star", "exoplanet")
     if kind == "asteroid_occultation":
         try:
             exposure_seconds = float(plans[0]["exposureSeconds"])
@@ -487,7 +534,9 @@ def build_run_sequence(params: dict[str, Any]) -> dict[str, Any]:
                 "exposureCount": max(1, int(round(float(plans[0]["exposureCount"])))),
             }
         ]
-    if kind == "variable_star":
+    if kind == "exoplanet":
+        root = _load_template("Exoplanet Sequence.json")
+    elif kind == "variable_star":
         root = _load_template("Variable Star Sequence.json")
     elif kind == "asteroid_occultation":
         root = _load_template("Asteroid Occultation Sequence.json")
@@ -527,12 +576,16 @@ def build_run_sequence(params: dict[str, Any]) -> dict[str, Any]:
     dso_items = _as_record(dso.get("Items"))
     values = _as_array(dso_items.get("$values"))
 
-    if kind == "variable_star":
+    if vs_like:
         window = params.get("variableStarWindow")
         if isinstance(window, dict):
             _apply_variable_star_window(dso, window)
         if "variableStarTargetAdu" in params:
             _apply_variable_star_target_adu(dso, params.get("variableStarTargetAdu"))
+        if kind == "exoplanet":
+            _apply_exoplanet_frame_interval(dso, params.get("frameIntervalSeconds"))
+        else:
+            _apply_variable_star_frame_interval(dso, params.get("variableStarFrameIntervalMinutes"))
         switch = _find_first_by_type(values, "NINA.Sequencer.SequenceItem.FilterWheel.SwitchFilter")
         if switch is None:
             raise ValueError("Template: SwitchFilter not found")
@@ -597,7 +650,7 @@ def build_run_sequence(params: dict[str, Any]) -> dict[str, Any]:
         rebuilt.extend(suffix)
         dso_items["$values"] = rebuilt
 
-    if kind == "variable_star":
+    if vs_like:
         smart_exposure = _find_first_by_type(dso, "NINA.Sequencer.SequenceItem.Imaging.SmartExposure")
         if smart_exposure is None:
             raise ValueError("Template: variable star SmartExposure not found")
@@ -617,7 +670,7 @@ def build_run_sequence(params: dict[str, Any]) -> dict[str, Any]:
             "SiteId": site_id,
             "OutputMode": params.get("outputMode") or "raw_zip",
             "SequenceTemplate": kind,
-            "FilterName": "G" if kind == "variable_star" else ("L" if kind == "asteroid_occultation" else plans[0]["filterName"]),
+            "FilterName": "G" if vs_like else ("L" if kind == "asteroid_occultation" else plans[0]["filterName"]),
             "FilterPlans": plans,
             "SessionProgressHint": 'POST JSON to /api/imaging/session-progress?site=<SiteId> with { "queueId": "<QueueId>", ... }',
         }

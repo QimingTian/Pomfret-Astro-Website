@@ -93,6 +93,8 @@ type RemoteSessionFormMember = MemberState & {
 
 export type RemoteSessionFormProps = {
   status: ObservatoryStatus
+  /** Live NINA safety-monitor for this site; omit UI when null. */
+  safetyStatus: 'safe' | 'unsafe' | null
   showTonightWeatherHeadline: boolean
   tonightWeatherPrediction: 'permitted' | 'not_permitted' | 'unavailable' | 'loading'
   statusLoadError: string | null
@@ -305,6 +307,7 @@ export function RemoteSessionForm({
   selectedOccultationId,
   setSelectedOccultationId,
   applyOccultationEvent,
+  safetyStatus,
 }: RemoteSessionFormProps) {
   return (
         <section className="max-w-3xl min-w-0">
@@ -323,6 +326,21 @@ export function RemoteSessionForm({
           >
             {statusLabel(status)}
           </span>
+          {safetyStatus ? (
+            <>
+              <span className="px-2 text-gray-500 dark:text-gray-500">|</span>
+              Safety Status:{' '}
+              <span
+                className={
+                  safetyStatus === 'safe'
+                    ? 'text-green-600 dark:text-green-400'
+                    : 'text-red-600 dark:text-red-400'
+                }
+              >
+                {safetyStatus === 'safe' ? 'Safe' : 'Unsafe'}
+              </span>
+            </>
+          ) : null}
           {showTonightWeatherHeadline ? (
             <>
               <span className="px-2 text-gray-500 dark:text-gray-500">|</span>

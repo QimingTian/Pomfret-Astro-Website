@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import { MemberAuthPanel } from '@/components/member-auth-panel'
 import { useMember } from '@/hooks/use-member'
 import { useAdaptivePoll } from '@/hooks/use-adaptive-poll'
+import { useSafetyMonitorStatus } from '@/hooks/use-safety-monitor-status'
 import { useSiteStream } from '@/lib/use-site-stream'
 import type { VariableStarRow } from '@/lib/variable-star-catalog'
 import type { OccultationEvent } from '@/lib/occultation/types'
@@ -290,6 +291,7 @@ export default function RemotePage() {
   const router = useRouter()
   const { site, siteId } = useObservatorySite()
   const member = useMember()
+  const safetyStatus = useSafetyMonitorStatus()
   const isLoggedIn = member.status === 'authenticated'
   const isAdmin = member.status === 'authenticated' && member.isAdmin
 
@@ -3191,6 +3193,7 @@ export default function RemotePage() {
       <div className="grid gap-4 sm:gap-6 lg:-translate-x-3 lg:grid-cols-[minmax(0,3fr)_1px_minmax(0,2fr)] lg:items-start">
         <RemoteSessionForm
           status={status}
+          safetyStatus={safetyStatus}
           showTonightWeatherHeadline={showTonightWeatherHeadline}
           tonightWeatherPrediction={tonightWeatherPrediction}
           statusLoadError={statusLoadError}

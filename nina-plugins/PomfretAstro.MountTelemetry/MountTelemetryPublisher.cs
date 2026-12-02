@@ -169,8 +169,9 @@ namespace PomfretAstro.MountTelemetry {
                 Source = "pomfret-safety-monitor",
                 Connected = connected,
                 IsSafe = connected ? info.IsSafe : (bool?)null,
+                // NINA.Plugin package DeviceInfo exposes Name; DisplayName is not always present.
                 Name = string.IsNullOrWhiteSpace(info.Name) ? null : info.Name,
-                DisplayName = string.IsNullOrWhiteSpace(info.DisplayName) ? null : info.DisplayName,
+                DisplayName = string.IsNullOrWhiteSpace(info.Name) ? null : info.Name,
                 DeviceId = string.IsNullOrWhiteSpace(info.DeviceId) ? null : info.DeviceId,
             };
         }

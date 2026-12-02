@@ -2,7 +2,8 @@
     x:Class="PomfretAstro.MountTelemetry.Options"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <DataTemplate x:Key="PomfretMountTelemetry_Options">
+    <!-- Key MUST be "{IPlugin.Name}_Options" where Name == AssemblyTitle ("Pomfret Astro Network"). -->
+    <DataTemplate x:Key="Pomfret Astro Network_Options">
         <StackPanel Orientation="Vertical">
             <Label Content="Pomfret Astro Network" FontWeight="Bold" Margin="0,4,0,0" />
             <CheckBox Content="Enable HTTP telemetry" IsChecked="{Binding TelemetryEnabled}" Margin="0,8,0,0" />

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { DashboardPanel } from '@/app/dashboard/account/dashboard-panel'
 import { useAdminSiteScope } from '@/hooks/use-admin-site-scope'
 import {
+  glassPillMd,
   glassPillToggleActive,
   glassPillToggleIdle,
 } from '@/lib/glass-ui'
@@ -18,6 +19,7 @@ const pillIdle = glassPillToggleIdle
 const numberInputClass =
   'glass-pill glass-pill-idle inline-flex h-[2.375rem] w-[4.5rem] shrink-0 items-center justify-center px-3 text-center text-sm tabular-nums text-white disabled:opacity-50'
 
+const sectionDividerClass = 'border-t border-gray-800 pt-4'
 const sectionStackClass = 'space-y-3'
 const labelClass = 'shrink-0 text-sm font-medium text-white'
 const controlRowClass = 'flex flex-wrap items-center gap-2'
@@ -42,6 +44,7 @@ export function AutomaticSchedulingCustomizationSection() {
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
+    setMessage(null)
     setSettings(null)
     try {
       const res = await siteFetch('/api/admin/site-scheduling-customization')
@@ -66,63 +69,56 @@ export function AutomaticSchedulingCustomizationSection() {
     void load()
   }, [load, adminSiteId])
 
-  const persist = useCallback(
-    async (next: SiteSchedulingCustomizationSettings) => {
-      setSaving(true)
-      setError(null)
-      setMessage(null)
-      try {
-        const res = await siteFetch('/api/admin/site-scheduling-customization', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(next),
-        })
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok || data?.ok !== true || !data.settings) {
-          setError(
-            typeof data.error === 'string' ? data.error : 'Could not save scheduling customization.'
-          )
-          return
-        }
-        applySettings(data.settings as SiteSchedulingCustomizationSettings)
-        setMessage('Saved.')
-      } catch {
-        setError('Could not save scheduling customization.')
-      } finally {
-        setSaving(false)
-      }
-    },
-    [siteFetch, applySettings]
-  )
-
-  const update = useCallback(
-    (patch: Partial<SiteSchedulingCustomizationSettings>) => {
-      const base = settings ?? defaultSiteSchedulingCustomizationSettings()
-      const next = { ...base, ...patch }
-      applySettings(next)
-      void persist(next)
-    },
-    [settings, applySettings, persist]
-  )
-
-  function commitAltitude() {
-    const n = Number(altitudeInput)
-    if (!Number.isFinite(n) || n < 0 || n > 90) {
-      setError('Altitude must be between 0 and 90°.')
-      setAltitudeInput(String(settings?.minAltitudeDeg ?? 30))
-      return
-    }
-    update({ minAltitudeDeg: Math.round(n * 10) / 10 })
+  function updateSettings(patch: Partial<SiteSchedulingCustomizationSettings>) {
+    setSettings((cur) => {
+      const base = cur ?? defaultSiteSchedulingCustomizationSettings()
+      return { ...base, ...patch }
+    })
+    setMessage(null)
   }
 
-  function commitWeatherPct() {
-    const n = Number(weatherPctInput)
-    if (!Number.isFinite(n) || n < 10 || n > 100) {
-      setError('Weather coverage must be between 10 and 100%.')
-      setWeatherPctInput(String(Math.round((settings?.weatherCoverageFraction ?? 0.9) * 100)))
+  async function save() {
+    if (!settings) return
+    const altitude = Number(altitudeInput)
+    if (!Number.isFinite(altitude) || altitude < 0 || altitude > 90) {
+      setError('Altitude must be between 0 and 90°.')
       return
     }
-    update({ weatherCoverageFraction: Math.round(n) / 100 })
+    const weatherPct = Number(weatherPctInput)
+    if (!Number.isFinite(weatherPct) || weatherPct < 10 || weatherPct > 100) {
+      setError('Weather coverage must be between 10 and 100%.')
+      return
+    }
+
+    const payload: SiteSchedulingCustomizationSettings = {
+      ...settings,
+      minAltitudeDeg: Math.round(altitude * 10) / 10,
+      weatherCoverageFraction: Math.round(weatherPct) / 100,
+    }
+
+    setSaving(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const res = await siteFetch('/api/admin/site-scheduling-customization', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data?.ok !== true || !data.settings) {
+        setError(
+          typeof data.error === 'string' ? data.error : 'Could not save scheduling customization.'
+        )
+        return
+      }
+      applySettings(data.settings as SiteSchedulingCustomizationSettings)
+      setMessage('Scheduling customization saved.')
+    } catch {
+      setError('Could not save scheduling customization.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -140,7 +136,7 @@ export function AutomaticSchedulingCustomizationSection() {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => update({ moonAvoidanceEnabled: true })}
+                  onClick={() => updateSettings({ moonAvoidanceEnabled: true })}
                   className={settings.moonAvoidanceEnabled ? pillActive : pillIdle}
                 >
                   On
@@ -148,7 +144,7 @@ export function AutomaticSchedulingCustomizationSection() {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => update({ moonAvoidanceEnabled: false })}
+                  onClick={() => updateSettings({ moonAvoidanceEnabled: false })}
                   className={!settings.moonAvoidanceEnabled ? pillActive : pillIdle}
                 >
                   Off
@@ -157,7 +153,7 @@ export function AutomaticSchedulingCustomizationSection() {
             </div>
           </div>
 
-          <div className={`${sectionStackClass} border-t border-gray-800 pt-4`}>
+          <div className={`${sectionDividerClass} ${sectionStackClass}`}>
             <div className={titledRowClass}>
               <p className={labelClass}>Minimum altitude</p>
               <div className={controlRowClass}>
@@ -166,12 +162,9 @@ export function AutomaticSchedulingCustomizationSection() {
                   inputMode="decimal"
                   value={altitudeInput}
                   disabled={saving}
-                  onChange={(e) => setAltitudeInput(e.target.value)}
-                  onBlur={() => commitAltitude()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur()
-                    }
+                  onChange={(e) => {
+                    setAltitudeInput(e.target.value)
+                    setMessage(null)
                   }}
                   className={numberInputClass}
                   aria-label="Minimum altitude in degrees"
@@ -181,7 +174,7 @@ export function AutomaticSchedulingCustomizationSection() {
             </div>
           </div>
 
-          <div className={`${sectionStackClass} border-t border-gray-800 pt-4`}>
+          <div className={`${sectionDividerClass} ${sectionStackClass}`}>
             <div className={titledRowClass}>
               <p className={labelClass}>Weather coverage required</p>
               <div className={controlRowClass}>
@@ -190,12 +183,9 @@ export function AutomaticSchedulingCustomizationSection() {
                   inputMode="numeric"
                   value={weatherPctInput}
                   disabled={saving}
-                  onChange={(e) => setWeatherPctInput(e.target.value)}
-                  onBlur={() => commitWeatherPct()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur()
-                    }
+                  onChange={(e) => {
+                    setWeatherPctInput(e.target.value)
+                    setMessage(null)
                   }}
                   className={numberInputClass}
                   aria-label="Weather coverage percent"
@@ -203,6 +193,17 @@ export function AutomaticSchedulingCustomizationSection() {
                 <span className="text-sm text-gray-400">%</span>
               </div>
             </div>
+          </div>
+
+          <div className={sectionDividerClass}>
+            <button
+              type="button"
+              disabled={saving || loading}
+              onClick={() => void save()}
+              className={`${glassPillMd} disabled:opacity-50`}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </button>
           </div>
         </div>
       ) : null}

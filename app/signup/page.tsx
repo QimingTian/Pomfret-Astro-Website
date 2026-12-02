@@ -20,7 +20,7 @@ function SignUpForm() {
   const id = useId()
   const router = useRouter()
   const searchParams = useSearchParams()
-  const nextPath = searchParams.get('next') || '/dashboard/remote'
+  const nextPath = searchParams.get('next') || '/dashboard/account'
 
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')

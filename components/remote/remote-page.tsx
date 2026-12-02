@@ -4,7 +4,6 @@ import { planMosaicDraftKey, type MosaicDraft, type MosaicPanel } from '@/lib/mo
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { MemberAuthPanel } from '@/components/member-auth-panel'
 import { useMember } from '@/hooks/use-member'
 import { useAdaptivePoll } from '@/hooks/use-adaptive-poll'
 import { useSafetyMonitorStatus } from '@/hooks/use-safety-monitor-status'

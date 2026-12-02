@@ -46,7 +46,10 @@ function DashboardChrome({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const member = useMember()
   const { hasSite } = useObservatorySite()
-  const accountHref = '/dashboard/account'
+  const accountHref =
+    member.status === 'authenticated'
+      ? '/dashboard/account'
+      : `/login?next=${encodeURIComponent('/dashboard/account')}`
   const accountLabel = accountNavLabel(member)
 
   useEffect(() => {

@@ -1,8 +1,12 @@
 'use client'
 
 import type { Ref, FormEvent, Dispatch, SetStateAction } from 'react'
-import { MemberAuthPanel } from '@/components/member-auth-panel'
+import Link from 'next/link'
 import type { MemberProfile } from '@/components/member-provider'
+import {
+  authPrimaryButtonClass,
+  authSecondaryButtonClass,
+} from '@/components/auth-ui'
 import type { VariableStarRow } from '@/lib/variable-star-catalog'
 import type { OccultationEvent } from '@/lib/occultation/types'
 import {
@@ -424,12 +428,23 @@ export function RemoteSessionForm({
             {member.status === 'loading' ? (
               <p className="py-14 text-center text-sm text-gray-500">…</p>
             ) : !isLoggedIn ? (
-              <MemberAuthPanel
-                onSignedIn={(user) => {
-                  if (user) member.completeSignIn(user)
-                  else void member.refresh()
-                }}
-              />
+              <div className="flex flex-col items-center gap-4 py-10 text-center">
+                <p className="text-sm text-white/80">Log in to submit an imaging session.</p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <Link
+                    href={`/login?next=${encodeURIComponent('/dashboard/remote')}`}
+                    className={authPrimaryButtonClass}
+                  >
+                    Log In
+                  </Link>
+                  <Link
+                    href={`/signup?next=${encodeURIComponent('/dashboard/remote')}`}
+                    className={authSecondaryButtonClass}
+                  >
+                    Sign Up
+                  </Link>
+                </div>
+              </div>
             ) : (
             <>
             {!imagingAccess.ok ? (

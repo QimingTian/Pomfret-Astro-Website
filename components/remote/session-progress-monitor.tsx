@@ -20,6 +20,12 @@ import {
   formatVariableStarImagingPlan,
   variableStarMonitorUntilMs,
 } from '@/lib/imaging/nina/variable-star-plan-label'
+import { resolveVariableStarFrameIntervalMinutes } from '@/lib/imaging/nina/variable-star-frame-interval'
+import {
+  exoplanetFrameIntervalLabel,
+  resolveExoplanetFrameIntervalSeconds,
+} from '@/lib/exoplanet/frame-interval'
+import { exoplanetWindowFromQueueRow } from '@/lib/exoplanet/submission'
 import {
   recalledSessionPassword,
   rememberSessionPassword,
@@ -440,30 +446,72 @@ export function SessionProgressMonitor() {
                     {detail.email ? ` · ${detail.email}` : ''}
                   </dd>
                 </div>
+                {detail.sessionType === 'exoplanet' ? (
+                  <>
+                    <div>
+                      <dt className="text-white/45">Frame interval</dt>
+                      <dd className="text-white">
+                        {exoplanetFrameIntervalLabel(
+                          resolveExoplanetFrameIntervalSeconds(detail.frameIntervalSeconds)
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-white/45">Transit window</dt>
+                      <dd className="text-white">
+                        {(() => {
+                          const window = exoplanetWindowFromQueueRow({
+                            exoplanetPeriodDays: detail.exoplanetPeriodDays,
+                            exoplanetTransitMidJd: detail.exoplanetTransitMidJd,
+                            exoplanetTransitDurationHours: detail.exoplanetTransitDurationHours,
+                          })
+                          if (!window) return '—'
+                          const fmt = (ms: number) =>
+                            new Date(ms).toLocaleString([], {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })
+                          return `${fmt(window.ingressMs)} – ${fmt(window.egressMs)}`
+                        })()}
+                      </dd>
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <dt className="text-white/45">Imaging plan</dt>
+                    <dd className="text-white">
+                      {detail.sessionType === 'variable_star'
+                        ? formatVariableStarImagingPlan({
+                            untilMs: variableStarMonitorUntilMs({
+                              scheduleBarEndMs: detail.scheduleBarEndMs,
+                              scheduleBarStartMs: detail.scheduleBarStartMs,
+                              plannedStartIso: detail.plannedStartIso,
+                              estimatedDurationSeconds: detail.estimatedDurationSeconds,
+                            }),
+                            amplitudeMag: detail.variableStarAmplitudeMag,
+                            filterName: detail.filter ?? detail.filterPlans?.[0]?.filterName,
+                          })
+                        : Array.isArray(detail.filterPlans) && detail.filterPlans.length > 0
+                          ? detail.filterPlans
+                              .map((p) => `${p.filterName} (${p.count} × ${p.exposureSeconds}s)`)
+                              .join(' · ')
+                          : '—'}
+                    </dd>
+                    {detail.sessionType === 'variable_star' ? (
+                      <dd className="mt-2 text-white">
+                        Frame interval:{' '}
+                        {resolveVariableStarFrameIntervalMinutes(detail.variableStarFrameIntervalMinutes)} min
+                      </dd>
+                    ) : null}
+                  </div>
+                )}
                 <div>
-                  <dt className="text-white/45">Imaging plan</dt>
-                  <dd className="text-white">
-                    {detail.sessionType === 'variable_star'
-                      ? formatVariableStarImagingPlan({
-                          untilMs: variableStarMonitorUntilMs({
-                            scheduleBarEndMs: detail.scheduleBarEndMs,
-                            scheduleBarStartMs: detail.scheduleBarStartMs,
-                            plannedStartIso: detail.plannedStartIso,
-                            estimatedDurationSeconds: detail.estimatedDurationSeconds,
-                          }),
-                          amplitudeMag: detail.variableStarAmplitudeMag,
-                          filterName: detail.filter ?? detail.filterPlans?.[0]?.filterName,
-                        })
-                      : Array.isArray(detail.filterPlans) && detail.filterPlans.length > 0
-                        ? detail.filterPlans
-                            .map((p) => `${p.filterName} (${p.count} × ${p.exposureSeconds}s)`)
-                            .join(' · ')
-                        : '—'}
-                  </dd>
-                  <dd className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-white">
+                  <dd className="flex flex-wrap gap-x-5 gap-y-1 text-white">
                     <span>
                       Dithering:{' '}
-                      {detail.sessionType === 'variable_star'
+                      {detail.sessionType === 'variable_star' || detail.sessionType === 'exoplanet'
                         ? 'Off'
                         : detail.ditherEnabled == null
                           ? '—'

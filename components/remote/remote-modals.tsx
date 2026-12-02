@@ -50,6 +50,12 @@ export type RemoteModalQueueItem = {
   previewPath?: string
   sessionType?: 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
   variableStarAmplitudeMag?: number | null
+  variableStarFrameIntervalMinutes?: number | null
+  exoplanetPeriodDays?: number | null
+  exoplanetTransitMidJd?: number | null
+  exoplanetTransitDurationHours?: number | null
+  exoplanetDepthPct?: number | null
+  frameIntervalSeconds?: number | null
   failedAt?: string | null
   scheduleStripNightKey?: string | null
   scheduleBarStartMs?: number | null

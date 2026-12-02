@@ -182,16 +182,7 @@
 
       observer.yaw = parseNum(params.get('az'), 0) * DD2R
       observer.pitch = parseNum(params.get('alt'), 30) * DD2R
-      /* NSNS Hα/HBR/OHS HiPS only go to order 6 (~0.1°/px). Starting a fresh
-       * engine below ~0.5° FOV after a deep DSS zoom requests impossible tiles /
-       * mesh splits and aborts the WASM (tab shows Next.js client exception). */
-      var MIN_FOV_DEG = 0.5
-      var MAX_FOV_DEG = 120
-      var fovDegInit = parseNum(params.get('fov'), 90)
-      if (!Number.isFinite(fovDegInit)) fovDegInit = 90
-      if (fovDegInit < MIN_FOV_DEG) fovDegInit = MIN_FOV_DEG
-      if (fovDegInit > MAX_FOV_DEG) fovDegInit = MAX_FOV_DEG
-      core.fov = fovDegInit * DD2R
+      core.fov = parseNum(params.get('fov'), 90) * DD2R
       core.time_speed = 1
     } catch (err) { console.warn('[pomfret-stellarium] observer init failed', err) }
 
@@ -871,11 +862,7 @@
         if (!core || typeof core.fov !== 'number') return false
         var factor = Math.pow(1.05, delta)
         var nextFov = core.fov / factor
-        var minFov = 0.5 * DD2R
-        var maxFov = 120 * DD2R
         if (!Number.isFinite(nextFov) || nextFov <= 0) return false
-        if (nextFov < minFov) nextFov = minFov
-        if (nextFov > maxFov) nextFov = maxFov
         if (typeof stel.zoomTo === 'function') {
           stel.zoomTo(nextFov, 0)
         } else if (typeof stel._core_zoomto === 'function') {
@@ -884,10 +871,7 @@
           var rect = canvas.getBoundingClientRect()
           var cx = rect.width * 0.5
           var cy = rect.height * 0.5
-          /* Keep factor consistent with the clamped target FOV. */
-          var safeFactor = core.fov / nextFov
-          if (!Number.isFinite(safeFactor) || safeFactor <= 0) return false
-          stel._core_on_zoom(safeFactor, cx, cy)
+          stel._core_on_zoom(factor, cx, cy)
         }
       } catch (err) {
         console.warn('[pomfret-stellarium] center zoom failed', err)

@@ -1062,34 +1062,19 @@ export default function PlanPage() {
 
   const reloadSurvey = (survey: SurveyMode) => {
     if (pendingViewerSlotRef.current !== null) return
-    let position: ViewerPosition | undefined
-    try {
-      const core = getStel()?.core
-      if (!core) return
-      const observer = core.observer
-      const utcMs = observer?.utc == null ? NaN : (observer.utc - 40587) * 86400000
-      if (
-        observer &&
-        Number.isFinite(observer.yaw) &&
-        Number.isFinite(observer.pitch) &&
-        Number.isFinite(core.fov) &&
-        Number.isFinite(utcMs) &&
-        Math.abs(utcMs) < 8640000000000000
-      ) {
-        // Clamp FOV before handing it to a fresh engine. Deep DSS zooms can be
-        // finer than NSNS Hα/HBR/OHS HiPS (order 6); starting there aborts WASM.
-        const rawFovDeg = (core.fov * 180) / Math.PI
-        const fovDeg = Math.min(120, Math.max(0.5, rawFovDeg))
-        position = {
-          azDeg: (observer.yaw! * 180) / Math.PI,
-          altDeg: (observer.pitch! * 180) / Math.PI,
-          fovDeg,
+    const core = getStel()?.core
+    if (!core) return
+    const observer = core.observer
+    const utcMs = observer?.utc == null ? NaN : (observer.utc - 40587) * 86400000
+    const position = observer && Number.isFinite(observer.yaw) && Number.isFinite(observer.pitch) &&
+      Number.isFinite(core.fov) && Number.isFinite(utcMs) && Math.abs(utcMs) < 8640000000000000
+      ? {
+          azDeg: observer.yaw! * 180 / Math.PI,
+          altDeg: observer.pitch! * 180 / Math.PI,
+          fovDeg: core.fov! * 180 / Math.PI,
           dateIso: new Date(utcMs).toISOString(),
         }
-      }
-    } catch {
-      position = undefined
-    }
+      : undefined
     const epoch = viewerEpochRef.current + 1
     viewerEpochRef.current = epoch
     const nextLayers = { ...layers }

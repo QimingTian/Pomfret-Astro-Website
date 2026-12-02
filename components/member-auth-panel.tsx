@@ -108,28 +108,44 @@ export function MemberAuthPanel({
         )
 
   return (
-    <div className="mx-auto w-full max-w-sm py-10 text-white">
+    <div className="mx-auto w-full px-6 py-10 text-white sm:px-10">
       <p className="mb-8 text-center text-xl font-semibold text-white sm:text-2xl">
         {mode === 'login' ? 'Log In to Continue' : 'Create An Account'}
       </p>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
         {mode === 'login' ? (
-          <div>
-            <label htmlFor={`${id}-login`} className={authLabelClass}>
-              Email or username
-            </label>
-            <input
-              id={`${id}-login`}
-              type="text"
-              value={login}
-              onChange={(e) => setLogin(e.target.value)}
-              autoComplete="username"
-              required
-              className={authLineInputClass}
-            />
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div>
+              <label htmlFor={`${id}-login`} className={authLabelClass}>
+                Email or username
+              </label>
+              <input
+                id={`${id}-login`}
+                type="text"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                autoComplete="username"
+                required
+                className={authLineInputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor={`${id}-password`} className={authLabelClass}>
+                Password
+              </label>
+              <input
+                id={`${id}-password`}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                className={authLineInputClass}
+              />
+            </div>
           </div>
         ) : (
-          <>
+          <div className="grid gap-6 sm:grid-cols-2">
             <div>
               <label htmlFor={`${id}-first`} className={authLabelClass}>
                 First name
@@ -186,25 +202,21 @@ export function MemberAuthPanel({
                 className={authLineInputClass}
               />
             </div>
-          </>
-        )}
-        <div>
-          <label htmlFor={`${id}-password`} className={authLabelClass}>
-            {mode === 'signup' ? 'Password (8+ characters)' : 'Password'}
-          </label>
-          <input
-            id={`${id}-password`}
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-            required
-            minLength={mode === 'signup' ? 8 : undefined}
-            className={authLineInputClass}
-          />
-        </div>
-        {mode === 'signup' ? (
-          <>
+            <div>
+              <label htmlFor={`${id}-password`} className={authLabelClass}>
+                Password (8+ characters)
+              </label>
+              <input
+                id={`${id}-password`}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="new-password"
+                required
+                minLength={8}
+                className={authLineInputClass}
+              />
+            </div>
             <div>
               <label htmlFor={`${id}-confirm-password`} className={authLabelClass}>
                 Confirm password
@@ -220,12 +232,14 @@ export function MemberAuthPanel({
                 className={authLineInputClass}
               />
             </div>
-            <SignupAffiliationPicker
-              idPrefix={id}
-              value={affiliation}
-              onChange={setAffiliation}
-            />
-          </>
+          </div>
+        )}
+        {mode === 'signup' ? (
+          <SignupAffiliationPicker
+            idPrefix={id}
+            value={affiliation}
+            onChange={setAffiliation}
+          />
         ) : null}
         {error ? <p className="text-center text-sm text-white">{error}</p> : null}
         <div className="flex justify-center">

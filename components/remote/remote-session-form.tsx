@@ -919,7 +919,7 @@ export function RemoteSessionForm({
                 Found <span className="font-semibold">{catalogLookupResult.canonicalName}</span>. Coordinates auto-filled.
               </p>
             )}
-            {sessionType === 'dso' && catalogLookupResult && dsoTonightAltitudePreview && (
+            {sessionType === 'dso' && dsoTonightAltitudePreview && (
               <div className="sm:col-span-2 space-y-1">
                 <p className="text-sm font-medium text-white">Tonight</p>
                 <TonightAltitudeChart preview={dsoTonightAltitudePreview} />

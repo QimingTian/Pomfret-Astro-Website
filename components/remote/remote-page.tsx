@@ -3464,32 +3464,23 @@ export default function RemotePage() {
   }
 
   const dsoTonightAltitudePreview = useMemo(() => {
-    if (sessionType !== 'dso' || !catalogLookupResult) return null
-    const h = Number(raHourPart)
-    const m = Number(raMinutePart)
-    const s = Number(raSecondPart)
-    const dd = Number(decDegreePart)
-    const dm = Number(decMinutePart)
-    const ds = Number(decSecondPart)
-    if (
-      !Number.isFinite(h) ||
-      !Number.isFinite(m) ||
-      !Number.isFinite(s) ||
-      !Number.isFinite(dd) ||
-      !Number.isFinite(dm) ||
-      !Number.isFinite(ds)
-    ) {
-      return null
-    }
-    if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s >= 60) return null
-    if (dd < 0 || dd > 90 || dm < 0 || dm > 59 || ds < 0 || ds >= 60) return null
-    const raHours = h + m / 60 + s / 3600
-    let decDeg = dd + dm / 60 + ds / 3600
-    if (decSign === '-') decDeg = -decDeg
-    return buildTonightAltitudePreview(raHours, decDeg)
+    if (sessionType !== 'dso') return null
+    // Require every sexagesimal field filled so empty inputs don't parse as 0h / 0°.
+    const parts = [raHourPart, raMinutePart, raSecondPart, decDegreePart, decMinutePart, decSecondPart]
+    if (parts.some((p) => String(p).trim() === '')) return null
+    const coords = parseCoordsFromFormParts(
+      raHourPart,
+      raMinutePart,
+      raSecondPart,
+      decSign,
+      decDegreePart,
+      decMinutePart,
+      decSecondPart,
+    )
+    if (!coords.ok) return null
+    return buildTonightAltitudePreview(coords.raHours, coords.decDeg)
   }, [
     sessionType,
-    catalogLookupResult,
     raHourPart,
     raMinutePart,
     raSecondPart,

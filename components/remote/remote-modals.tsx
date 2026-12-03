@@ -214,15 +214,35 @@ export function RemoteModals({
   return (
     <>
       {nightPickerProjectId && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => {
+            setNightPickerProjectId(null)
+            setNightPickerPurpose(null)
+          }}
+        >
           <div
             role="dialog"
             aria-labelledby="night-picker-title"
-            className="flex max-h-[min(28rem,75vh)] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-xl border border-gray-700 bg-[#09090a] p-5"
+            className="flex h-[min(24rem,70vh)] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-xl border border-gray-700 bg-[#09090a]"
+            onClick={(event) => event.stopPropagation()}
           >
-            <h2 id="night-picker-title" className="shrink-0 text-lg font-semibold text-white">
-              {nightPickerPurpose === 'download' ? 'Select session to download' : 'Select session'}
-            </h2>
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-800 px-4 py-3">
+              <h2 id="night-picker-title" className="min-w-0 truncate text-base font-semibold text-white">
+                {nightPickerPurpose === 'download' ? 'Select session to download' : 'Select session'}
+              </h2>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => {
+                  setNightPickerProjectId(null)
+                  setNightPickerPurpose(null)
+                }}
+                className="shrink-0 rounded-md px-2 py-1 text-sm text-gray-300 hover:bg-gray-800 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
             {(() => {
               const projectItem = queueItems.find((x) => x.id === nightPickerProjectId)
               const projectOwned = projectItem ? sessionOwnedByMe(projectItem) : false
@@ -255,7 +275,7 @@ export function RemoteModals({
                 )
               }
               return (
-                <div className="mt-3 min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
+                <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-4 py-3">
                 {pickerNights.length === 0 ? (
                   <p className="text-sm text-gray-400 py-2">No Session Scheduled</p>
                 ) : (
@@ -328,8 +348,8 @@ export function RemoteModals({
                 )}
                 {showProjectProgress && (
                   <>
-                    <h2 className="text-base font-semibold text-white">Project progress</h2>
-                    <div className="space-y-2.5">
+                    <h2 className="text-sm font-semibold text-white">Project progress</h2>
+                    <div className="space-y-2">
                       {projectFilterProgress.map((filter, filterIndex) => {
                         const captured = editingProjectProgress
                           ? Number(projectProgressDraft[filterIndex] ?? filter.captured) || 0
@@ -365,7 +385,7 @@ export function RemoteModals({
                               </span>
                             </div>
                             <div
-                              className="flex h-2 w-full min-w-0 overflow-hidden rounded-full"
+                              className="flex h-1.5 w-full min-w-0 overflow-hidden rounded-full"
                               role="progressbar"
                               aria-valuenow={filter.captured}
                               aria-valuemin={0}
@@ -388,17 +408,7 @@ export function RemoteModals({
                 </div>
               )
             })()}
-            <div className="mt-3 flex shrink-0 justify-start gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setNightPickerProjectId(null)
-                  setNightPickerPurpose(null)
-                }}
-                className={glassPillMuted}
-              >
-                Cancel
-              </button>
+            <div className="flex shrink-0 justify-start gap-2 border-t border-gray-800 px-4 py-3">
               {nightPickerPurpose === 'progress' && activeProjectProgress.length > 0 && (
                 editingProjectProgress ? (
                   <button

@@ -39,6 +39,51 @@
   var surveyUrl = surveyUrls[survey === 'none' ? 'dss' : survey]
   var canvas = document.getElementById('stel-canvas')
 
+  /* Track engine XHRs (HiPS tiles via emscripten wget). Dual-engine swaps were
+   * OOBing inside http.onload → HEAPU8.set; parent must abort before unmount. */
+  var pomfretOpenXhrs = []
+  var pomfretShuttingDown = false
+  ;(function patchXhrForShutdown () {
+    try {
+      var proto = XMLHttpRequest.prototype
+      var origSend = proto.send
+      proto.send = function () {
+        var xhr = this
+        if (!pomfretShuttingDown) {
+          pomfretOpenXhrs.push(xhr)
+          var cleanup = function () {
+            var i = pomfretOpenXhrs.indexOf(xhr)
+            if (i >= 0) pomfretOpenXhrs.splice(i, 1)
+          }
+          try { xhr.addEventListener('loadend', cleanup) } catch (_) {}
+        }
+        return origSend.apply(this, arguments)
+      }
+    } catch (_) {}
+  })()
+
+  function pomfretAbortOpenXhrs () {
+    var list = pomfretOpenXhrs.splice(0, pomfretOpenXhrs.length)
+    for (var i = 0; i < list.length; i++) {
+      try { list[i].abort() } catch (_) {}
+    }
+  }
+
+  /* Synchronous — parent calls this before unmounting the iframe. */
+  window.pomfretShutdownEngine = function pomfretShutdownEngine () {
+    pomfretShuttingDown = true
+    try {
+      var stel = window.stel
+      var core = stel && stel.core
+      if (core) {
+        try { if (core.dss) core.dss.visible = false } catch (_) {}
+        try { if (core.milkyway) core.milkyway.visible = false } catch (_) {}
+        try { core.time_speed = 0 } catch (_) {}
+      }
+    } catch (_) {}
+    pomfretAbortOpenXhrs()
+  }
+
   function sizeCanvas () {
     var dpr = window.devicePixelRatio || 1
     var w = Math.max(1, Math.floor(window.innerWidth * dpr))
@@ -788,6 +833,10 @@
       }
       if (data.type === 'enable-catalog-labels') {
         pomfretEnableCatalogLabels()
+        return
+      }
+      if (data.type === 'shutdown') {
+        window.pomfretShutdownEngine && window.pomfretShutdownEngine()
       }
     }
     try {

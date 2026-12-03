@@ -350,23 +350,15 @@ export default function PlanPage() {
         setStelReady(true)
         setHasViewerInitialized(true)
         setViewerReady(true)
-        window.setTimeout(() => {
-          if (activeViewerSlotRef.current !== slot || pendingViewerSlotRef.current !== null) return
-          setViewerSources((prev) => {
-            const next: [ViewerSource | null, ViewerSource | null] = [...prev]
-            next[1 - slot] = null
-            return next
-          })
-          /* Old WASM gone — safe to inject catalog labels into the active engine. */
-          try {
-            nextFrame.contentWindow?.postMessage(
-              { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
-              '*',
-            )
-          } catch {
-            /* ignore */
-          }
-        }, 350)
+        /* Serial swap already tore down the old engine; enable labels on the live one. */
+        try {
+          nextFrame.contentWindow?.postMessage(
+            { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
+            '*',
+          )
+        } catch {
+          /* ignore */
+        }
       }
       if (d.type === 'selection-info') {
         const p = d.payload as SelectionInfoPayload | null | undefined
@@ -1096,13 +1088,28 @@ export default function PlanPage() {
     restoreLayersRef.current = nextLayers
     if (trackingSourceRef.current === 'engine-lock') trackingSourceRef.current = 'continuous'
     setSelectionInfo(null)
-    const nextSlot = 1 - activeViewerSlotRef.current
+    const prevSlot = activeViewerSlotRef.current
+    const nextSlot = 1 - prevSlot
     pendingViewerSlotRef.current = nextSlot
-    // Pause parent RAF/overlays before the dual-iframe swap tears down WASM.
+    // Pause parent RAF/overlays while the engine reloads.
     setSurveySwapPending(true)
     setStelReady(false)
-    setViewerSources((prev) => {
-      const next: [ViewerSource | null, ViewerSource | null] = [...prev]
+
+    /* Dual live WASM engines OOB inside HiPS http.onload at zoomed FOV.
+     * Abort tile XHRs, then mount only the next engine (serial swap). */
+    const oldFrame = viewerSlotRefs.current[prevSlot] ?? iframeRef.current
+    try {
+      const shutdown = (oldFrame?.contentWindow as (Window & { pomfretShutdownEngine?: () => void }) | null)
+        ?.pomfretShutdownEngine
+      shutdown?.()
+    } catch {
+      /* ignore */
+    }
+    iframeRef.current = null
+    activeViewerSlotRef.current = nextSlot
+    setActiveViewerSlot(nextSlot)
+    setViewerSources(() => {
+      const next: [ViewerSource | null, ViewerSource | null] = [null, null]
       next[nextSlot] = {
         survey,
         epoch,

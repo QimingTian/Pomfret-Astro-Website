@@ -36,8 +36,6 @@ type ViewerSource = {
   siteKey: string
   position?: ViewerPosition
   layers?: Record<LayerKey, boolean>
-  /** false while warming during survey swap — Sharpless GeoJSON loads only after old WASM dies. */
-  catalogLabels?: boolean
 }
 
 type WeatherPrediction = {
@@ -255,8 +253,6 @@ export default function PlanPage() {
   const [activeViewerSlot, setActiveViewerSlot] = useState(0)
   const activeViewerSlotRef = useRef(0)
   const pendingViewerSlotRef = useRef<number | null>(null)
-  /** React state mirror of pendingViewerSlotRef so survey controls disable across renders. */
-  const [surveySwapPending, setSurveySwapPending] = useState(false)
   const viewerSlotRefs = useRef<[HTMLIFrameElement | null, HTMLIFrameElement | null]>([null, null])
   const viewerEpochRef = useRef(0)
   const restoreLayersRef = useRef<Record<LayerKey, boolean> | null>(null)
@@ -301,11 +297,6 @@ export default function PlanPage() {
           params.set(`layer_${layer}`, viewerSource.layers[layer] ? '1' : '0')
         }
       }
-      /* Warming iframe skips Sharpless until the old engine is torn down. */
-      if (viewerSource.catalogLabels === false) {
-        params.set('labels', '0')
-      }
-      params.set('eng', '20260302e')
       return `/stellarium/engine.html?${params.toString()}`
     },
     [site.weatherLat, site.weatherLon, site.elevationMeters, currentSiteKey],
@@ -344,15 +335,12 @@ export default function PlanPage() {
         const nextFrame = viewerSlotRefs.current[slot]
         if (!nextFrame || ev.source !== nextFrame.contentWindow) return
         pendingViewerSlotRef.current = null
-        setSurveySwapPending(false)
         activeViewerSlotRef.current = slot
         iframeRef.current = nextFrame
         setActiveViewerSlot(slot)
         setStelReady(true)
         setHasViewerInitialized(true)
         setViewerReady(true)
-        /* Original timing: drop old iframe after crossfade. Sharpless only after
-         * React has actually unmounted the old WASM (separate turn). */
         window.setTimeout(() => {
           if (activeViewerSlotRef.current !== slot || pendingViewerSlotRef.current !== null) return
           setViewerSources((prev) => {
@@ -360,23 +348,6 @@ export default function PlanPage() {
             next[1 - slot] = null
             return next
           })
-          window.setTimeout(() => {
-            if (activeViewerSlotRef.current !== slot || pendingViewerSlotRef.current !== null) return
-            try {
-              const enable = (
-                nextFrame.contentWindow as (Window & { pomfretEnableCatalogLabels?: () => void }) | null
-              )?.pomfretEnableCatalogLabels
-              if (typeof enable === 'function') enable()
-              else {
-                nextFrame.contentWindow?.postMessage(
-                  { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
-                  '*',
-                )
-              }
-            } catch {
-              /* ignore */
-            }
-          }, 400)
         }, 350)
       }
       if (d.type === 'selection-info') {
@@ -1087,7 +1058,7 @@ export default function PlanPage() {
   }
 
   const reloadSurvey = (survey: SurveyMode) => {
-    if (pendingViewerSlotRef.current !== null || surveySwapPending) return
+    if (pendingViewerSlotRef.current !== null) return
     const core = getStel()?.core
     if (!core) return
     const observer = core.observer
@@ -1109,30 +1080,9 @@ export default function PlanPage() {
     setSelectionInfo(null)
     const nextSlot = 1 - activeViewerSlotRef.current
     pendingViewerSlotRef.current = nextSlot
-    setSurveySwapPending(true)
-    setStelReady(false)
-
-    /* Sync-remove Sharpless before the second WASM starts (postMessage can race). */
-    try {
-      const disable = (
-        iframeRef.current?.contentWindow as (Window & { pomfretDisableCatalogLabels?: () => void }) | null
-      )?.pomfretDisableCatalogLabels
-      disable?.()
-    } catch {
-      /* ignore */
-    }
-
-    /* Original dual-iframe swap: keep old visible, warm new beside it, then tear old down. */
     setViewerSources((prev) => {
       const next: [ViewerSource | null, ViewerSource | null] = [...prev]
-      next[nextSlot] = {
-        survey,
-        epoch,
-        siteKey: currentSiteKey,
-        position,
-        layers: nextLayers,
-        catalogLabels: false,
-      }
+      next[nextSlot] = { survey, epoch, siteKey: currentSiteKey, position, layers: nextLayers }
       return next
     })
     setSurveyMode(survey)
@@ -1409,7 +1359,7 @@ export default function PlanPage() {
           <div className="relative h-[72vh] min-h-[520px] w-full">
             {viewerSources.map((source, slot) => source ? (
               <iframe
-                key={`${slot}-${source.epoch}-${source.survey}`}
+                key={slot}
                 ref={(node) => {
                   viewerSlotRefs.current[slot] = node
                   if (slot === activeViewerSlotRef.current) iframeRef.current = node
@@ -1465,7 +1415,7 @@ export default function PlanPage() {
               </button>
               <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
                 <PlanModeSwitch mode={planMode} onChange={setPlanMode} disabled={!stelReady} />
-                <PlanSurveySwitch mode={surveyMode} onChange={selectSurvey} disabled={!stelReady || surveySwapPending} />
+                <PlanSurveySwitch mode={surveyMode} onChange={selectSurvey} disabled={!stelReady || pendingViewerSlotRef.current !== null} />
               </div>
               <button
                 type="button"

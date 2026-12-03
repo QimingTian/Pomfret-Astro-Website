@@ -1879,14 +1879,20 @@ export default function RemotePage() {
         if (plans.length === 0) return null
         const normalized = normalize(plans)
         if (!normalized) return null
-        total += estimateDurationSecondsFromPlans(normalized, { ditherEnabled: ditherForEstimate })
+        total += estimateDurationSecondsFromPlans(normalized, {
+          ditherEnabled: ditherForEstimate,
+          cameraCoolingTempC,
+        })
       }
       return total
     }
     if (filterPlans.length === 0) return null
     const normalized = normalize(filterPlans)
     if (!normalized) return null
-    return estimateDurationSecondsFromPlans(normalized, { ditherEnabled: ditherForEstimate })
+    return estimateDurationSecondsFromPlans(normalized, {
+      ditherEnabled: ditherForEstimate,
+      cameraCoolingTempC,
+    })
   }, [
     sessionType,
     filterPlans,
@@ -1896,6 +1902,7 @@ export default function RemotePage() {
     selectedMosaicPanelId,
     ditherEnabled,
     projectMode,
+    cameraCoolingTempC,
   ])
 
   const canSaveRemoteSessionSpec = useMemo(() => {
@@ -2816,10 +2823,18 @@ export default function RemotePage() {
             )
           : mosaicFilterPlansByPanel
             ? mosaicFilterPlansByPanel.reduce(
-                (sum, plans) => sum + estimateDurationSecondsFromPlans(plans, { ditherEnabled: ditherForEstimate }),
+                (sum, plans) =>
+                  sum +
+                  estimateDurationSecondsFromPlans(plans, {
+                    ditherEnabled: ditherForEstimate,
+                    cameraCoolingTempC,
+                  }),
                 0
               )
-            : estimateDurationSecondsFromPlans(normalizedPlans, { ditherEnabled: ditherForEstimate })
+            : estimateDurationSecondsFromPlans(normalizedPlans, {
+                ditherEnabled: ditherForEstimate,
+                cameraCoolingTempC,
+              })
 
     const variableStarAmplitudeMag =
       sessionType === 'variable_star' &&

@@ -12,6 +12,9 @@ export const DSO_EXTRA_FILTER_OVERHEAD_SEC = 5 * 60
 /** Extra scheduling allowance for a DSO sub-session with dithering enabled. */
 export const DSO_DITHER_OVERHEAD_SEC = 5 * 60
 
+/** Credit when CoolCamera is omitted (No Cooling) — cooler settle time not needed. */
+export const DSO_NO_COOLING_OVERHEAD_CREDIT_SEC = 10 * 60
+
 /** Variable star: total = (N × 0.5 h block) + overhead; stripped when building NINA JSON. */
 export const VARIABLE_STAR_SESSION_OVERHEAD_SEC = 30 * 60
 
@@ -93,6 +96,11 @@ export type DsoOverheadFilterPlan = {
 export type DsoSessionOverheadInput = {
   filterPlans: DsoOverheadFilterPlan[]
   ditherEnabled?: boolean
+  /**
+   * Target °C, or `null` for No Cooling (−{@link DSO_NO_COOLING_OVERHEAD_CREDIT_SEC}).
+   * `undefined` keeps the cooled-session overhead (legacy / default).
+   */
+  cameraCoolingTempC?: number | null
   /** Target RA (hours). With startMs, enables meridian-flip overhead. */
   raHours?: number
   /** Planned session start (ms). Without this, meridian flip is not added. */
@@ -148,6 +156,7 @@ export function imagingSecondsFromFilterPlans(filterPlans: DsoOverheadFilterPlan
  * + 5 min × (distinctFilters − 1) when more than one filter
  * + 5 min when dithering is enabled
  * + 15 min if the provisional session crosses the meridian
+ * − 10 min when cameraCoolingTempC is explicitly null (No Cooling)
  *
  * Without startMs or raHours, meridian flip is omitted (form / queue submit estimates).
  */
@@ -155,7 +164,15 @@ export function dsoSessionOverheadSeconds(input: DsoSessionOverheadInput): numbe
   const filterCount = distinctFiltersWithFrames(input.filterPlans)
   const filterExtra =
     filterCount > 1 ? (filterCount - 1) * DSO_EXTRA_FILTER_OVERHEAD_SEC : 0
-  const baseAndFilters = DSO_SESSION_OVERHEAD_SEC + filterExtra + (input.ditherEnabled === true ? DSO_DITHER_OVERHEAD_SEC : 0)
+  const noCoolingCredit =
+    input.cameraCoolingTempC === null ? DSO_NO_COOLING_OVERHEAD_CREDIT_SEC : 0
+  const baseAndFilters = Math.max(
+    0,
+    DSO_SESSION_OVERHEAD_SEC +
+      filterExtra +
+      (input.ditherEnabled === true ? DSO_DITHER_OVERHEAD_SEC : 0) -
+      noCoolingCredit
+  )
 
   const imaging =
     input.imagingSeconds != null && Number.isFinite(input.imagingSeconds)

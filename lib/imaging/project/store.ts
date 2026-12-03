@@ -385,7 +385,7 @@ export async function dropUndeliveredSubsBeforeNightKey(currentNightKey: string)
 /** Planned window end for a sub-session (planned start + duration, or frozen schedule bar end). */
 export function projectSubSessionWindowEndMs(
   night: ProjectNight,
-  opts?: { raHours?: number; ditherEnabled?: boolean }
+  opts?: { raHours?: number; ditherEnabled?: boolean; cameraCoolingTempC?: number | null }
 ): number | null {
   if (night.plannedStartIso) {
     const startMs = Date.parse(night.plannedStartIso)
@@ -396,6 +396,7 @@ export function projectSubSessionWindowEndMs(
           startMs,
           raHours: opts?.raHours,
           ditherEnabled: opts?.ditherEnabled,
+          cameraCoolingTempC: opts?.cameraCoolingTempC,
         }) *
           1000
       )
@@ -1385,6 +1386,8 @@ export type TonightDurationOpts = {
   /** Planned session start (ms). */
   startMs?: number
   ditherEnabled?: boolean
+  /** Target °C, or `null` for No Cooling (−10 min overhead). */
+  cameraCoolingTempC?: number | null
 }
 
 export function tonightDurationSecondsFromPlans(
@@ -1397,6 +1400,7 @@ export function tonightDurationSecondsFromPlans(
     raHours: opts?.raHours,
     startMs: opts?.startMs,
     ditherEnabled: opts?.ditherEnabled,
+    cameraCoolingTempC: opts?.cameraCoolingTempC,
   })
 }
 
@@ -1432,6 +1436,7 @@ export function collectTonightProjectSubSessionOccupancy(
         startMs,
         raHours: sky.raHours,
         ditherEnabled: project.ditherEnabled,
+        cameraCoolingTempC: project.cameraCoolingTempC,
       })
       if (durationSeconds <= 0) continue
       const endMs = startMs + durationSeconds * 1000

@@ -35,6 +35,8 @@ export type SchedulePendingRow = {
   filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
   estimatedDurationSeconds?: number
   ditherEnabled?: boolean
+  /** Target °C, or `null` for No Cooling (−10 min overhead when recomputing from plans). */
+  cameraCoolingTempC?: number | null
   status?: string
   plannedStartIso?: string | null
   /** Variable-star / exoplanet sessions are exempt from moon avoidance. */
@@ -214,6 +216,7 @@ export function estimateDurationSeconds(
     | 'filterPlans'
     | 'estimatedDurationSeconds'
     | 'ditherEnabled'
+    | 'cameraCoolingTempC'
     | 'raHours'
     | 'plannedStartIso'
     | 'sequenceTemplate'
@@ -262,6 +265,7 @@ export function estimateDurationSeconds(
     ditherEnabled:
       req.sequenceTemplate !== 'variable_star' &&
       req.ditherEnabled === true,
+    cameraCoolingTempC: req.cameraCoolingTempC,
     raHours: typeof req.raHours === 'number' ? req.raHours : undefined,
     startMs,
   })

@@ -113,6 +113,7 @@ function finalTonightSubSessionEndMs(
       startMs,
       raHours: project.raHours,
       ditherEnabled: project.ditherEnabled,
+      cameraCoolingTempC: project.cameraCoolingTempC,
     })
     if (durationSeconds <= 0) return null
     const endMs = startMs + durationSeconds * 1000

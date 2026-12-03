@@ -15,6 +15,7 @@ export function estimateSessionDurationMs(entry: {
   filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
   raHours?: number
   plannedStartIso?: string | null
+  cameraCoolingTempC?: number | null
 }): number {
   if (typeof entry.estimatedDurationSeconds === 'number' && Number.isFinite(entry.estimatedDurationSeconds)) {
     return Math.max(entry.estimatedDurationSeconds, 60) * 1000
@@ -23,6 +24,8 @@ export function estimateSessionDurationMs(entry: {
     entry.plannedStartIso != null && Number.isFinite(Date.parse(entry.plannedStartIso))
       ? Date.parse(entry.plannedStartIso)
       : undefined
+  const minOverhead =
+    entry.cameraCoolingTempC === null ? DSO_SESSION_OVERHEAD_SEC - 10 * 60 : DSO_SESSION_OVERHEAD_SEC
   if (Array.isArray(entry.filterPlans) && entry.filterPlans.length > 0) {
     return (
       Math.max(
@@ -30,8 +33,9 @@ export function estimateSessionDurationMs(entry: {
           filterPlans: entry.filterPlans,
           raHours: entry.raHours,
           startMs,
+          cameraCoolingTempC: entry.cameraCoolingTempC,
         }),
-        DSO_SESSION_OVERHEAD_SEC
+        Math.max(0, minOverhead)
       ) * 1000
     )
   }
@@ -44,12 +48,13 @@ export function estimateSessionDurationMs(entry: {
           filterPlans: [{ filterName: 'L', exposureSeconds: exp, count }],
           raHours: entry.raHours,
           startMs,
+          cameraCoolingTempC: entry.cameraCoolingTempC,
         }),
-        DSO_SESSION_OVERHEAD_SEC
+        Math.max(0, minOverhead)
       ) * 1000
     )
   }
-  return DSO_SESSION_OVERHEAD_SEC * 1000
+  return Math.max(0, minOverhead) * 1000
 }
 
 /** Server-side fallback when no bar was saved before terminal transition. */

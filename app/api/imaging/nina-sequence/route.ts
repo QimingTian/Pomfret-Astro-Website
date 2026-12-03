@@ -122,6 +122,7 @@ async function latestProjectNightWeatherBlockReason(
     startMs,
     raHours: sky.raHours,
     ditherEnabled: project.ditherEnabled,
+    cameraCoolingTempC: project.cameraCoolingTempC,
   })
   return latestDeliveryWeatherBlockReason(startMs, durationSeconds)
 }
@@ -367,11 +368,13 @@ async function deliverProjectSubSessionJson(
           startMs,
           raHours: sky.raHours,
           ditherEnabled: projectRef.ditherEnabled,
+          cameraCoolingTempC: projectRef.cameraCoolingTempC,
         })
       })(),
       plannedStartIso: nightRef.plannedStartIso ?? null,
       ditherEnabled: projectRef.ditherEnabled === true,
-      ...(typeof projectRef.cameraCoolingTempC === 'number' && Number.isFinite(projectRef.cameraCoolingTempC)
+      ...(projectRef.cameraCoolingTempC === null ||
+      (typeof projectRef.cameraCoolingTempC === 'number' && Number.isFinite(projectRef.cameraCoolingTempC))
         ? { cameraCoolingTempC: projectRef.cameraCoolingTempC }
         : {}),
       sessionPasswordHash: projectRef.sessionPasswordHash,

@@ -5,6 +5,7 @@ import {
   DSO_MERIDIAN_FLIP_OVERHEAD_SEC,
   DSO_EXTRA_FILTER_OVERHEAD_SEC,
   DSO_DITHER_OVERHEAD_SEC,
+  DSO_NO_COOLING_OVERHEAD_CREDIT_SEC,
   VARIABLE_STAR_SESSION_OVERHEAD_SEC,
   VARIABLE_STAR_MERIDIAN_FLIP_OVERHEAD_SEC,
   distinctFiltersWithFrames,
@@ -64,6 +65,19 @@ test('DSO dithering adds exactly five minutes to a scheduled session', () => {
   const withDither = dsoSessionDurationSeconds({ filterPlans: plans, ditherEnabled: true })
   assert.equal(withDither - withoutDither, DSO_DITHER_OVERHEAD_SEC)
   assert.equal(dsoSessionOverheadSeconds({ filterPlans: plans, ditherEnabled: false }), DSO_SESSION_OVERHEAD_SEC)
+})
+
+test('No Cooling subtracts exactly ten minutes from DSO overhead', () => {
+  const plans = [{ filterName: 'G', exposureSeconds: 30, count: 10 }]
+  const cooled = dsoSessionDurationSeconds({ filterPlans: plans, cameraCoolingTempC: -10 })
+  const noCooling = dsoSessionDurationSeconds({ filterPlans: plans, cameraCoolingTempC: null })
+  assert.equal(cooled - noCooling, DSO_NO_COOLING_OVERHEAD_CREDIT_SEC)
+  assert.equal(
+    dsoSessionOverheadSeconds({ filterPlans: plans, cameraCoolingTempC: null }),
+    DSO_SESSION_OVERHEAD_SEC - DSO_NO_COOLING_OVERHEAD_CREDIT_SEC
+  )
+  // undefined keeps cooled overhead (legacy default)
+  assert.equal(dsoSessionOverheadSeconds({ filterPlans: plans }), DSO_SESSION_OVERHEAD_SEC)
 })
 
 test('sessionCrossesMeridian detects HA sign change across meridian', () => {

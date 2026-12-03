@@ -772,7 +772,11 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
             )
           )
         })()
-      : dsoSessionDurationSeconds({ filterPlans: normalizedFilterPlans, ditherEnabled: input.ditherEnabled === true })
+      : dsoSessionDurationSeconds({
+          filterPlans: normalizedFilterPlans,
+          ditherEnabled: input.ditherEnabled === true,
+          cameraCoolingTempC: input.cameraCoolingTempC,
+        })
 
   if (!projectMode) {
     const tonightWindow = getTonightAstronomicalNightWindow(new Date())
@@ -1055,7 +1059,14 @@ export async function updatePendingRequestById(
               )
             )
           })()
-        : dsoSessionDurationSeconds({ filterPlans: normalizedFilterPlans, ditherEnabled: input.ditherEnabled ?? current.ditherEnabled })
+        : dsoSessionDurationSeconds({
+            filterPlans: normalizedFilterPlans,
+            ditherEnabled: input.ditherEnabled ?? current.ditherEnabled,
+            cameraCoolingTempC:
+              input.cameraCoolingTempC !== undefined
+                ? input.cameraCoolingTempC
+                : current.cameraCoolingTempC,
+          })
   const projectMode =
     sequenceTemplate === 'exoplanet'
       ? false

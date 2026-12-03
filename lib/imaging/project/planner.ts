@@ -279,6 +279,7 @@ export function planTonightFilterFrames(
     const ohOneSec = dsoSessionOverheadSeconds({
       filterPlans: trialOne,
       ditherEnabled: project.ditherEnabled,
+      cameraCoolingTempC: project.cameraCoolingTempC,
       raHours: coords.raHours,
       startMs: usableStartMs,
       imagingSeconds: (imagingMs + exposureMs) / 1000,
@@ -301,6 +302,7 @@ export function planTonightFilterFrames(
       const overheadSec = dsoSessionOverheadSeconds({
         filterPlans: candidatePlans,
         ditherEnabled: project.ditherEnabled,
+        cameraCoolingTempC: project.cameraCoolingTempC,
         raHours: coords.raHours,
         startMs: usableStartMs,
         imagingSeconds: candidateImagingMs / 1000,
@@ -327,6 +329,7 @@ export function planTonightFilterFrames(
     dsoSessionOverheadSeconds({
       filterPlans: filterPlansTonight,
       ditherEnabled: project.ditherEnabled,
+      cameraCoolingTempC: project.cameraCoolingTempC,
       raHours: coords.raHours,
       startMs: usableStartMs,
       imagingSeconds: imagingMs / 1000,
@@ -561,6 +564,7 @@ function placeSubSessionInFreeWindow(
         raHours: coords.raHours,
         startMs: cursorMs,
         ditherEnabled: virtualProject.ditherEnabled,
+        cameraCoolingTempC: virtualProject.cameraCoolingTempC,
       }) * 1000
     const startMs = findPlacementStart(
       virtualProject,
@@ -598,6 +602,7 @@ function placeSubSessionInFreeWindow(
         raHours: coords.raHours,
         startMs,
         ditherEnabled: virtualProject.ditherEnabled,
+        cameraCoolingTempC: virtualProject.cameraCoolingTempC,
       }) * 1000
     const refinedStart = findPlacementStart(
       virtualProject,
@@ -618,6 +623,7 @@ function placeSubSessionInFreeWindow(
           raHours: coords.raHours,
           startMs: placedStart,
           ditherEnabled: virtualProject.ditherEnabled,
+          cameraCoolingTempC: virtualProject.cameraCoolingTempC,
         }) * 1000,
     }
   }
@@ -952,6 +958,7 @@ export function shouldKeepExistingDeliverableTonight(
       startMs,
       raHours: sky.raHours,
       ditherEnabled: project.ditherEnabled,
+      cameraCoolingTempC: project.cameraCoolingTempC,
     }) *
       1000
   if (endMs <= startMs) return false
@@ -1225,6 +1232,7 @@ function planMosaicInterleavedSubSessions(
         startMs: placedStart,
         raHours: projectTargetCoordsForPanel(project, panelIndex).raHours,
         ditherEnabled: project.ditherEnabled,
+        cameraCoolingTempC: project.cameraCoolingTempC,
       }),
       scheduleReasons: buildProjectSubSessionScheduleReasons({
         project,
@@ -1315,6 +1323,7 @@ function reusePublishedSubStarts(
       startMs: priorStartMs,
       raHours: coords.raHours,
       ditherEnabled: project.ditherEnabled,
+      cameraCoolingTempC: project.cameraCoolingTempC,
     })
     return {
       ...plan,
@@ -1481,6 +1490,7 @@ function planFreshTonightSubSessions(
         startMs: placedStart,
         raHours: projectTargetCoords(project).raHours,
         ditherEnabled: project.ditherEnabled,
+        cameraCoolingTempC: project.cameraCoolingTempC,
       }),
       scheduleReasons: buildProjectSubSessionScheduleReasons({
         project,
@@ -1565,6 +1575,7 @@ function subtractProjectSubsTonight(
         startMs,
         raHours: sky.raHours,
         ditherEnabled: project.ditherEnabled,
+        cameraCoolingTempC: project.cameraCoolingTempC,
       }) *
         1000
     if (endMs <= startMs) continue
@@ -1693,6 +1704,7 @@ export function explainWhyNoPlansTonight(
         startMs: cursorMs,
         raHours: projectTargetCoords(project).raHours,
         ditherEnabled: project.ditherEnabled,
+        cameraCoolingTempC: project.cameraCoolingTempC,
       }) * 1000
     const riseAt = firstAltitudeAllowedTimeMs(projectTargetCoords(project).raHours, projectTargetCoords(project).decDeg, cursorMs, planningEndMs)
     if (riseAt == null) {

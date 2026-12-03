@@ -225,22 +225,25 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
       deadlineMs,
       nowMs
     )
+    // Pending project-mode rows are re-placed in the FIFO loop below (same as clearing
+    // single-night `working` starts). Their old scheduled subs must not consume free time
+    // ahead of their own step — otherwise a mosaic blocks itself into a too-late weather gap
+    // and then clears its nights.
+    const pendingProjectIds = new Set(
+      pending.filter((row) => row.projectMode === true).map((row) => row.id)
+    )
     const projectsAfterActive = await listProjects()
-    for (const occ of collectTonightProjectSubSessionOccupancy(
+    const occupancyForFifoFree = collectTonightProjectSubSessionOccupancy(
       projectsAfterActive,
       nightKey,
       windowStartMs,
       deadlineMs
-    )) {
+    ).filter((occ) => !pendingProjectIds.has(occ.projectId))
+    for (const occ of occupancyForFifoFree) {
       fifoFree = subtractOccupiedFromFree(fifoFree, { startMs: occ.startMs, endMs: occ.endMs })
     }
     let projectSubSessions = [
-      ...collectTonightProjectSubSessionOccupancy(
-        projectsAfterActive,
-        nightKey,
-        windowStartMs,
-        deadlineMs
-      ),
+      ...occupancyForFifoFree,
       ...forceRunSubOccupancy,
     ]
 

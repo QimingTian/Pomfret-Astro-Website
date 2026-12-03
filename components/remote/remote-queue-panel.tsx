@@ -1,12 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { queueStatusBadgeClass } from '@/lib/remote/ui-status'
 import { queueStatusLabel } from '@/lib/remote/queue-status'
-
-// Hidden with the Current Sessions note below. Restore both together.
-// const POMFRET_CALIBRATION_LIBRARY_DRIVE_URL =
-//   'https://drive.google.com/drive/folders/1nWZly4-op0yazXUoyr8sAAB9Rm8Jl2D4'
 
 export type RemoteQueuePanelItem = {
   id: string
@@ -38,14 +35,36 @@ type Props<T extends RemoteQueuePanelItem = RemoteQueuePanelItem> = {
   onReorderSessions: (orderedIds: string[]) => void | Promise<void>
 }
 
-function reorderIds(ids: string[], fromId: string, toId: string): string[] {
-  if (fromId === toId) return ids
-  const from = ids.indexOf(fromId)
-  const to = ids.indexOf(toId)
-  if (from < 0 || to < 0) return ids
-  const next = [...ids]
-  const [moved] = next.splice(from, 1)
-  next.splice(to, 0, moved!)
+type DragState = {
+  id: string
+  pointerId: number
+  offsetX: number
+  offsetY: number
+  width: number
+  height: number
+  originIds: string[]
+  dropIndex: number
+  x: number
+  y: number
+}
+
+function sessionTypeLabel(item: RemoteQueuePanelItem): string {
+  if (item.sessionType === 'variable_star') return 'Variable Star'
+  if (item.sessionType === 'exoplanet') return 'Exoplanet'
+  if (item.sessionType === 'asteroid_occultation') return 'Asteroid Occultation'
+  return 'Deep Sky Object'
+}
+
+function projectLabel(item: RemoteQueuePanelItem): string {
+  if (item.mosaicMode) return ' · Mosaic Project Mode'
+  if (item.projectMode) return ' · Project Mode'
+  return ''
+}
+
+function insertIdAt(idsWithoutDrag: string[], dragId: string, dropIndex: number): string[] {
+  const next = [...idsWithoutDrag]
+  const clamped = Math.max(0, Math.min(dropIndex, next.length))
+  next.splice(clamped, 0, dragId)
   return next
 }
 
@@ -63,76 +82,53 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
   onReorderSessions,
 }: Props<T>) {
   const [draftIds, setDraftIds] = useState<string[] | null>(null)
-  const [draggingId, setDraggingId] = useState<string | null>(null)
-  const dragOriginIdsRef = useRef<string[] | null>(null)
-  const latestIdsRef = useRef<string[]>([])
+  const [drag, setDrag] = useState<DragState | null>(null)
+  const [portalReady, setPortalReady] = useState(false)
+  const dragRef = useRef<DragState | null>(null)
   const itemRefs = useRef(new Map<string, HTMLLIElement>())
 
   const displayIds = draftIds ?? queueItems.map((item) => item.id)
-  latestIdsRef.current = displayIds
   const byId = new Map(queueItems.map((item) => [item.id, item]))
 
   useEffect(() => {
-    if (draggingId) return
-    setDraftIds(null)
-  }, [queueItems, draggingId])
+    setPortalReady(true)
+    return () => {
+      document.body.classList.remove('select-none')
+    }
+  }, [])
 
-  function pickTargetId(clientY: number): string | null {
-    let bestId: string | null = null
-    let bestDist = Number.POSITIVE_INFINITY
-    for (const id of latestIdsRef.current) {
-      const el = itemRefs.current.get(id)
+  useEffect(() => {
+    if (drag) return
+    setDraftIds(null)
+  }, [queueItems, drag])
+
+  useEffect(() => {
+    dragRef.current = drag
+  }, [drag])
+
+  function measureDropIndex(clientY: number, dragId: string, orderedIds: string[]): number {
+    const without = orderedIds.filter((id) => id !== dragId)
+    if (without.length === 0) return 0
+    for (let i = 0; i < without.length; i += 1) {
+      const el = itemRefs.current.get(without[i]!)
       if (!el) continue
       const rect = el.getBoundingClientRect()
-      const mid = rect.top + rect.height / 2
-      const dist = Math.abs(clientY - mid)
-      if (dist < bestDist) {
-        bestDist = dist
-        bestId = id
-      }
+      if (clientY < rect.top + rect.height / 2) return i
     }
-    return bestId
+    return without.length
   }
 
-  function onMovePointerDown(itemId: string, event: ReactPointerEvent<HTMLButtonElement>) {
-    if (!canReorderSessions || reorderBusy) return
-    if (event.button !== 0) return
-    event.preventDefault()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    const origin = queueItems.map((item) => item.id)
-    dragOriginIdsRef.current = origin
-    latestIdsRef.current = origin
-    setDraftIds(origin)
-    setDraggingId(itemId)
+  function clearDragVisual() {
+    dragRef.current = null
+    setDrag(null)
+    document.body.classList.remove('select-none')
+    const active = document.activeElement
+    if (active instanceof HTMLElement) active.blur()
   }
 
-  function onMovePointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (!draggingId) return
-    const overId = pickTargetId(event.clientY)
-    if (!overId) return
-    setDraftIds((prev) => {
-      const base = prev ?? queueItems.map((item) => item.id)
-      const next = reorderIds(base, draggingId, overId)
-      latestIdsRef.current = next
-      return next
-    })
-  }
-
-  async function finishDrag(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (!draggingId) return
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    } catch {
-      /* already released */
-    }
-    const nextIds = latestIdsRef.current
-    const origin = dragOriginIdsRef.current
-    setDraggingId(null)
-    dragOriginIdsRef.current = null
+  async function commitDrag(nextIds: string[], originIds: string[]) {
     const unchanged =
-      origin != null &&
-      origin.length === nextIds.length &&
-      origin.every((id, i) => id === nextIds[i])
+      originIds.length === nextIds.length && originIds.every((id, i) => id === nextIds[i])
     if (unchanged) {
       setDraftIds(null)
       return
@@ -141,9 +137,201 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
     try {
       await onReorderSessions(nextIds)
     } catch {
-      setDraftIds(origin)
+      setDraftIds(originIds)
     }
   }
+
+  function onMovePointerDown(itemId: string, event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!canReorderSessions || reorderBusy || dragRef.current) return
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+
+    const card = itemRefs.current.get(itemId)
+    if (!card) return
+    const rect = card.getBoundingClientRect()
+    const originIds = queueItems.map((item) => item.id)
+    const startIndex = originIds.indexOf(itemId)
+    const next: DragState = {
+      id: itemId,
+      pointerId: event.pointerId,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+      originIds,
+      dropIndex: Math.max(0, startIndex),
+      x: rect.left,
+      y: rect.top,
+    }
+    dragRef.current = next
+    setDraftIds(originIds)
+    setDrag(next)
+    document.body.classList.add('select-none')
+
+    const onMove = (ev: PointerEvent) => {
+      const current = dragRef.current
+      if (!current || ev.pointerId !== current.pointerId) return
+      const dropIndex = measureDropIndex(ev.clientY, current.id, current.originIds)
+      const patched: DragState = {
+        ...current,
+        dropIndex,
+        x: ev.clientX - current.offsetX,
+        y: ev.clientY - current.offsetY,
+      }
+      dragRef.current = patched
+      setDrag(patched)
+    }
+
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== next.pointerId) return
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      const current = dragRef.current
+      clearDragVisual()
+      if (!current) return
+      const without = current.originIds.filter((id) => id !== current.id)
+      const nextIds = insertIdAt(without, current.id, current.dropIndex)
+      void commitDrag(nextIds, current.originIds)
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  function renderSessionCard(item: T, opts?: { floating?: boolean }): ReactNode {
+    const displayStatus = item.status === 'claimed' ? 'in_progress' : item.status
+    const statusLabel =
+      item.adminApprovalPending === true && displayStatus === 'pending'
+        ? 'Awaiting admin approval'
+        : queueStatusLabel(displayStatus)
+    const projectHasDownloads =
+      item.projectMode === true &&
+      item.outputMode !== 'none' &&
+      (item.nights?.some((n) => n.hasDownload === true) ?? false)
+    const showDownloadButton = item.projectMode ? projectHasDownloads : item.hasDownload === true
+    const actionsEnabled = canInteractWithSession(item)
+    const floating = opts?.floating === true
+
+    return (
+      <div
+        className={`rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm ${
+          floating ? 'bg-[#151616] shadow-xl shadow-black/50 ring-1 ring-amber-300/40' : ''
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium text-white">{`${item.target} | ${sessionTypeLabel(item)}${projectLabel(item)}`}</span>
+          <span className={`text-xs font-semibold uppercase ${queueStatusBadgeClass(displayStatus)}`}>
+            {statusLabel}
+          </span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          {showDownloadButton && (
+            <button
+              type="button"
+              disabled={!actionsEnabled || floating}
+              onClick={() => void onDownloadClick(item)}
+              className={sessionActionButtonClass(actionsEnabled && !floating)}
+            >
+              Download file
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!actionsEnabled || floating}
+            onClick={() => void onCheckProgressClick(item)}
+            className={sessionActionButtonClass(actionsEnabled && !floating)}
+          >
+            Check progress
+          </button>
+          {canReorderSessions && (
+            <button
+              type="button"
+              disabled={reorderBusy || floating}
+              onPointerDown={(e) => onMovePointerDown(item.id, e)}
+              className={`${sessionActionButtonClass(!reorderBusy && !floating)} touch-none select-none ${
+                floating ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+              aria-label="Move session to change priority"
+              title="Hold and drag to change priority"
+            >
+              Move Session
+            </button>
+          )}
+          {(item.status === 'pending' || item.status === 'scheduled') && (
+            <button
+              type="button"
+              disabled={!actionsEnabled || floating}
+              onClick={() => onEditSessionClick(item)}
+              className={sessionActionButtonClass(actionsEnabled && !floating)}
+            >
+              Edit session
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!actionsEnabled || floating}
+            onClick={() => onDeleteSessionClick(item)}
+            className={sessionActionButtonClass(actionsEnabled && !floating, 'danger')}
+          >
+            Delete session
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const idsWithoutDrag = drag ? displayIds.filter((id) => id !== drag.id) : displayIds
+  const listNodes: ReactNode[] = []
+  for (let i = 0; i <= idsWithoutDrag.length; i += 1) {
+    if (drag && drag.dropIndex === i) {
+      listNodes.push(
+        <li
+          key={`drop-slot-${drag.id}`}
+          aria-hidden
+          className="rounded-lg border-2 border-dashed border-amber-400/80 bg-amber-400/15 px-3 py-2"
+          style={{ minHeight: drag.height }}
+        />
+      )
+    }
+    const id = idsWithoutDrag[i]
+    if (!id) continue
+    const item = byId.get(id)
+    if (!item) continue
+    listNodes.push(
+      <li
+        key={item.id}
+        ref={(el) => {
+          if (el) itemRefs.current.set(item.id, el)
+          else itemRefs.current.delete(item.id)
+        }}
+        className="list-none"
+      >
+        {renderSessionCard(item)}
+      </li>
+    )
+  }
+
+  const draggingItem = drag ? byId.get(drag.id) : null
+  const floatingCard =
+    portalReady && drag && draggingItem
+      ? createPortal(
+          <div
+            className="pointer-events-none fixed z-[80] will-change-transform"
+            style={{
+              left: 0,
+              top: 0,
+              width: drag.width,
+              transform: `translate3d(${drag.x}px, ${drag.y}px, 0)`,
+            }}
+          >
+            {renderSessionCard(draggingItem, { floating: true })}
+          </div>,
+          document.body
+        )
+      : null
 
   return (
     <section className="max-w-3xl min-w-0">
@@ -153,113 +341,12 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
           <p className="text-sm text-gray-500 dark:text-gray-500">No sessions.</p>
         ) : (
           <ul className="space-y-2">
-            {displayIds.map((id) => {
-              const item = byId.get(id)
-              if (!item) return null
-              const displayStatus = item.status === 'claimed' ? 'in_progress' : item.status
-              const statusLabel =
-                item.adminApprovalPending === true && displayStatus === 'pending'
-                  ? 'Awaiting admin approval'
-                  : queueStatusLabel(displayStatus)
-              const sessionTypeLabel =
-                item.sessionType === 'variable_star'
-                  ? 'Variable Star'
-                  : item.sessionType === 'exoplanet'
-                    ? 'Exoplanet'
-                    : item.sessionType === 'asteroid_occultation'
-                      ? 'Asteroid Occultation'
-                      : 'Deep Sky Object'
-              const projectLabel = item.mosaicMode
-                ? ' · Mosaic Project Mode'
-                : item.projectMode
-                  ? ' · Project Mode'
-                  : ''
-              const projectHasDownloads =
-                item.projectMode === true &&
-                item.outputMode !== 'none' &&
-                (item.nights?.some((n) => n.hasDownload === true) ?? false)
-              const showDownloadButton = item.projectMode ? projectHasDownloads : item.hasDownload === true
-              const actionsEnabled = canInteractWithSession(item)
-              const isDragging = draggingId === item.id
-              return (
-                <li
-                  key={item.id}
-                  ref={(el) => {
-                    if (el) itemRefs.current.set(item.id, el)
-                    else itemRefs.current.delete(item.id)
-                  }}
-                  className={`rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm transition-opacity ${
-                    isDragging ? 'opacity-70 ring-1 ring-white/30' : ''
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium text-white">{`${item.target} | ${sessionTypeLabel}${projectLabel}`}</span>
-                    <span className={`text-xs font-semibold uppercase ${queueStatusBadgeClass(displayStatus)}`}>
-                      {statusLabel}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-3">
-                    {showDownloadButton && (
-                      <button
-                        type="button"
-                        disabled={!actionsEnabled}
-                        onClick={() => void onDownloadClick(item)}
-                        className={sessionActionButtonClass(actionsEnabled)}
-                      >
-                        Download file
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!actionsEnabled}
-                      onClick={() => void onCheckProgressClick(item)}
-                      className={sessionActionButtonClass(actionsEnabled)}
-                    >
-                      Check progress
-                    </button>
-                    {canReorderSessions && (
-                      <button
-                        type="button"
-                        disabled={reorderBusy}
-                        onPointerDown={(e) => onMovePointerDown(item.id, e)}
-                        onPointerMove={onMovePointerMove}
-                        onPointerUp={(e) => void finishDrag(e)}
-                        onPointerCancel={(e) => void finishDrag(e)}
-                        className={`${sessionActionButtonClass(!reorderBusy)} touch-none select-none ${
-                          isDragging ? 'cursor-grabbing' : 'cursor-grab'
-                        }`}
-                        aria-label="Move session to change priority"
-                        title="Hold and drag to change priority"
-                      >
-                        Move Session
-                      </button>
-                    )}
-                    {(item.status === 'pending' || item.status === 'scheduled') && (
-                      <button
-                        type="button"
-                        disabled={!actionsEnabled}
-                        onClick={() => onEditSessionClick(item)}
-                        className={sessionActionButtonClass(actionsEnabled)}
-                      >
-                        Edit session
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!actionsEnabled}
-                      onClick={() => onDeleteSessionClick(item)}
-                      className={sessionActionButtonClass(actionsEnabled, 'danger')}
-                    >
-                      Delete session
-                    </button>
-                  </div>
-                </li>
-              )
-            })}
+            {listNodes}
           </ul>
         )}
       </div>
       {deleteError && <p className="mt-3 text-sm text-red-600 dark:text-red-400">{deleteError}</p>}
+      {floatingCard}
     </section>
   )
 }

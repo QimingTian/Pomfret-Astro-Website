@@ -13,12 +13,14 @@ export const MIN_SESSION_WEATHER_COVERAGE_FRACTION = 0.9
 export const TONIGHT_WEATHER_MAX_WIND_MS = 10
 export const FORECAST_PRECIPITATION_FINISH_BUFFER_MS = 2 * 60 * 60 * 1000
 
-export type WeatherNotPermittedReason = 'cloud' | 'rain' | 'wind'
+export type WeatherNotPermittedReason = 'cloud' | 'rain' | 'wind' | 'snow'
 
 export type HourWeatherSample = {
   cloudCover: number
   precipProbability: number
   windSpeedMs: number
+  /** Open-Meteo hourly snowfall (cm). Any forecast snow blocks the hour. */
+  snowfallCm: number
 }
 
 export type HourlyForecastSample = HourWeatherSample & {
@@ -53,6 +55,9 @@ export function weatherNotPermittedReasons(sample: HourWeatherSample): WeatherNo
   }
   if (!Number.isFinite(sample.windSpeedMs) || sample.windSpeedMs > TONIGHT_WEATHER_MAX_WIND_MS) {
     reasons.push('wind')
+  }
+  if (!Number.isFinite(sample.snowfallCm) || sample.snowfallCm > 0) {
+    reasons.push('snow')
   }
   return reasons
 }
@@ -119,6 +124,7 @@ type OpenMeteoResponse = {
     cloud_cover?: number[]
     precipitation_probability?: number[]
     wind_speed_10m?: number[]
+    snowfall?: number[]
   }
   daily?: {
     sunrise?: number[]
@@ -193,6 +199,9 @@ function globalWeatherBlockReason(
     }
     if (!Number.isFinite(hour.windSpeedMs) || hour.windSpeedMs > TONIGHT_WEATHER_MAX_WIND_MS) {
       parts.push(`wind ${Number.isFinite(hour.windSpeedMs) ? `${hour.windSpeedMs.toFixed(1)} m/s` : 'unavailable'} (limit ≤${TONIGHT_WEATHER_MAX_WIND_MS} m/s)`)
+    }
+    if (!Number.isFinite(hour.snowfallCm) || hour.snowfallCm > 0) {
+      parts.push(`snowfall ${Number.isFinite(hour.snowfallCm) ? `${hour.snowfallCm} cm` : 'unavailable'} (limit 0 cm)`)
     }
     return parts
   }
@@ -391,7 +400,7 @@ export async function getTonightWeatherPermittedIntervals(): Promise<TonightWeat
   const url =
     'https://api.open-meteo.com/v1/forecast' +
     `?latitude=${site.weatherLat}&longitude=${site.weatherLon}` +
-    '&hourly=cloud_cover,precipitation_probability,wind_speed_10m' +
+    '&hourly=cloud_cover,precipitation_probability,wind_speed_10m,snowfall' +
     '&daily=sunrise,sunset' +
     `&past_days=1&forecast_days=2&timezone=${site.timezone}&timeformat=unixtime`
 
@@ -407,6 +416,7 @@ export async function getTonightWeatherPermittedIntervals(): Promise<TonightWeat
     const clouds = data.hourly?.cloud_cover ?? []
     const precip = data.hourly?.precipitation_probability ?? []
     const wind = data.hourly?.wind_speed_10m ?? []
+    const snowfall = data.hourly?.snowfall ?? []
     const nightBounds = pickOpenMeteoImagingNightBounds(
       data.daily?.sunset ?? [],
       data.daily?.sunrise ?? []
@@ -416,7 +426,8 @@ export async function getTonightWeatherPermittedIntervals(): Promise<TonightWeat
       times.length === 0 ||
       clouds.length !== times.length ||
       precip.length !== times.length ||
-      wind.length !== times.length
+      wind.length !== times.length ||
+      snowfall.length !== times.length
     ) {
       return { status: 'unknown', permittedIntervals: [], reason: 'Weather forecast data incomplete' }
     }
@@ -428,6 +439,7 @@ export async function getTonightWeatherPermittedIntervals(): Promise<TonightWeat
         cloudCover: Number(clouds[i]),
         precipProbability: Number(precip[i]),
         windSpeedMs: Number.isFinite(windKmh) ? windKmh * KMH_TO_MS : Number.NaN,
+        snowfallCm: Number(snowfall[i]),
       }
     })
     const schedulingWindow = getTonightSchedulingWindow(new Date(), site)
@@ -447,7 +459,7 @@ export async function getTonightWeatherPermittedIntervals(): Promise<TonightWeat
   }
 }
 
-/** Every forecast hour overlapping [startMs, endMs) must have precipitation_probability < 10%. */
+/** Every forecast hour overlapping [startMs, endMs) must have precipitation_probability < 10% and no snowfall. */
 export async function sessionWindowHourlyPrecipOk(
   startMs: number,
   endMs: number
@@ -459,7 +471,7 @@ export async function sessionWindowHourlyPrecipOk(
   const url =
     'https://api.open-meteo.com/v1/forecast' +
     `?latitude=${site.weatherLat}&longitude=${site.weatherLon}` +
-    '&hourly=precipitation_probability' +
+    '&hourly=precipitation_probability,snowfall' +
     '&daily=sunrise,sunset' +
     `&past_days=1&forecast_days=2&timezone=${site.timezone}&timeformat=unixtime`
   try {
@@ -470,7 +482,8 @@ export async function sessionWindowHourlyPrecipOk(
     const data = (await res.json()) as OpenMeteoResponse
     const times = data.hourly?.time ?? []
     const precip = data.hourly?.precipitation_probability ?? []
-    if (times.length === 0 || precip.length !== times.length) {
+    const snowfall = data.hourly?.snowfall ?? []
+    if (times.length === 0 || precip.length !== times.length || snowfall.length !== times.length) {
       return { ok: false, reason: 'Weather forecast data incomplete.' }
     }
     const nightBounds = pickOpenMeteoImagingNightBounds(data.daily?.sunset ?? [], data.daily?.sunrise ?? [])
@@ -497,6 +510,13 @@ export async function sessionWindowHourlyPrecipOk(
         return {
           ok: false,
           reason: 'At least one hour in the session window has precipitation probability >= 10%.',
+        }
+      }
+      const snowCm = Number(snowfall[i])
+      if (!Number.isFinite(snowCm) || snowCm > 0) {
+        return {
+          ok: false,
+          reason: 'At least one hour in the session window has forecast snowfall.',
         }
       }
     }

@@ -23,6 +23,7 @@ type OpenMeteoHourly = {
   cloud_cover?: number[]
   precipitation_probability?: number[]
   wind_speed_10m?: number[]
+  snowfall?: number[]
 }
 
 type OpenMeteoResponse = {
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
   const url =
     'https://api.open-meteo.com/v1/forecast' +
     `?latitude=${site.weatherLat}&longitude=${site.weatherLon}` +
-    '&hourly=cloud_cover,precipitation_probability,wind_speed_10m' +
+    '&hourly=cloud_cover,precipitation_probability,wind_speed_10m,snowfall' +
     '&daily=sunrise,sunset' +
     `&past_days=1&forecast_days=2&timezone=${site.timezone}&timeformat=unixtime`
 
@@ -75,6 +76,7 @@ export async function GET(request: Request) {
     const clouds = hourly?.cloud_cover ?? []
     const precipProb = hourly?.precipitation_probability ?? []
     const windSpeed = hourly?.wind_speed_10m ?? []
+    const snowfall = hourly?.snowfall ?? []
     const dailySunrise = data.daily?.sunrise ?? []
     const dailySunset = data.daily?.sunset ?? []
 
@@ -82,7 +84,8 @@ export async function GET(request: Request) {
       times.length === 0 ||
       clouds.length !== times.length ||
       precipProb.length !== times.length ||
-      windSpeed.length !== times.length
+      windSpeed.length !== times.length ||
+      snowfall.length !== times.length
     ) {
       return NextResponse.json({ ok: false as const, error: 'Forecast data is incomplete' }, { status: 502 })
     }
@@ -133,6 +136,7 @@ export async function GET(request: Request) {
         cloudCover: cloud,
         precipProbability: precip,
         windSpeedMs: wind,
+        snowfallCm: Number(snowfall[i]),
       })
       if (reasons.length === 0) {
         readyHourStartsSec.push(times[i])
@@ -185,6 +189,7 @@ export async function GET(request: Request) {
         cloudCover: Number(clouds[i]),
         precipProbability: Number(precipProb[i]),
         windSpeedMs: Number.isFinite(windRaw) ? windRaw * KMH_TO_MS : Number.NaN,
+        snowfallCm: Number(snowfall[i]),
       }
     })
     const imagingNightBounds = pickOpenMeteoImagingNightBounds(dailySunset, dailySunrise)

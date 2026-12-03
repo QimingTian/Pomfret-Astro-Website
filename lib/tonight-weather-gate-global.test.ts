@@ -17,15 +17,17 @@ function hour(sec: number, cloud: number) {
     cloudCover: cloud,
     precipProbability: 0,
     windSpeedMs: 5,
+    snowfallCm: 0,
   }
 }
 
-test('weatherNotPermittedReasons only checks cloud rain wind', () => {
+test('weatherNotPermittedReasons checks cloud rain wind snow', () => {
   assert.deepEqual(
     weatherNotPermittedReasons({
       cloudCover: 5,
       precipProbability: 0,
       windSpeedMs: 5,
+      snowfallCm: 0,
     }),
     []
   )
@@ -34,19 +36,30 @@ test('weatherNotPermittedReasons only checks cloud rain wind', () => {
       cloudCover: 15,
       precipProbability: 12,
       windSpeedMs: 11,
+      snowfallCm: 0.2,
     }),
-    ['cloud', 'rain', 'wind']
+    ['cloud', 'rain', 'wind', 'snow']
   )
 })
 
-test('isHourWeatherPermitted passes when cloud rain wind are ok', () => {
+test('isHourWeatherPermitted fails when any snowfall is forecast', () => {
   assert.equal(
     isHourWeatherPermitted({
       cloudCover: 5,
       precipProbability: 5,
       windSpeedMs: 10,
+      snowfallCm: 0,
     }),
     true
+  )
+  assert.equal(
+    isHourWeatherPermitted({
+      cloudCover: 5,
+      precipProbability: 5,
+      windSpeedMs: 10,
+      snowfallCm: 0.1,
+    }),
+    false
   )
 })
 
@@ -261,6 +274,7 @@ test('admin force-run precipitation check catches severe rain outside its sessio
     hourly: {
       time: [nowSec, nowSec + 3600, nowSec + 5 * 3600],
       precipitation_probability: [0, 0, severeProbability],
+      snowfall: [0, 0, 0],
     },
   }))
   try {
@@ -276,6 +290,31 @@ test('admin force-run precipitation check catches severe rain outside its sessio
     severeProbability = 79
     const permitted = await sessionWindowHourlyPrecipOk(startMs, endMs)
     assert.deepEqual(permitted, { ok: true })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('session window blocks when overlapping hour has snowfall', async () => {
+  const nowSec = Math.floor(Date.now() / 3600_000) * 3600
+  const sunsetSec = nowSec - 3600
+  const sunriseSec = nowSec + 8 * 3600
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    daily: {
+      sunset: [sunsetSec, sunriseSec + 10 * 3600],
+      sunrise: [sunsetSec - 10 * 3600, sunriseSec, sunriseSec + 24 * 3600],
+    },
+    hourly: {
+      time: [nowSec, nowSec + 3600],
+      precipitation_probability: [0, 0],
+      snowfall: [0.3, 0],
+    },
+  }))
+  try {
+    const blocked = await sessionWindowHourlyPrecipOk(nowSec * 1000, (nowSec + 3600) * 1000)
+    assert.equal(blocked.ok, false)
+    if (!blocked.ok) assert.match(blocked.reason, /snowfall/)
   } finally {
     globalThis.fetch = originalFetch
   }

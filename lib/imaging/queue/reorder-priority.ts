@@ -146,7 +146,7 @@ export async function reorderSessionPriority(orderedIds: string[]): Promise<{ ok
     if (!statusById.has(entry.id)) statusById.set(entry.id, entry.status)
   }
 
-  const previousOrder = [...currentById.entries()]
+  const previousOrder = Array.from(currentById.entries())
     .sort((a, b) => a[1].localeCompare(b[1]))
     .map(([id]) => id)
   const previousVisible = previousOrder.filter((id) => orderedIds.includes(id))

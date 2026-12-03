@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withObservatorySiteAsync } from '@/lib/observatory-site-scope'
-import { createRequest, getRequestById, patchRequestScheduleInsight } from '@/lib/imaging-queue-store'
+import {
+  createRequest,
+  deleteRequestById,
+  getRequestById,
+  patchRequestScheduleInsight,
+} from '@/lib/imaging-queue-store'
 import {
   armEmergencyStop,
   getEmergencyStopState,
@@ -30,56 +35,84 @@ async function seedPendingSession() {
   return created
 }
 
+async function cleanupSession(id: string | undefined): Promise<void> {
+  if (!id) return
+  try {
+    await deleteRequestById(id)
+  } catch {
+    // best-effort — do not leave fixture rows in live KV
+  }
+}
+
 test('holdSubmittedSessionIfEmergencyStopBlocking is a no-op when ESTOP is idle', async () => {
   await withObservatorySiteAsync('pomfret', async () => {
-    await resetEmergencyStopForTests()
-    const created = await seedPendingSession()
-    const result = await holdSubmittedSessionIfEmergencyStopBlocking(created.id)
-    assert.equal(result.held, false)
-    const row = await getRequestById(created.id)
-    assert.equal(row?.status, 'pending')
+    let id: string | undefined
+    try {
+      await resetEmergencyStopForTests()
+      const created = await seedPendingSession()
+      id = created.id
+      const result = await holdSubmittedSessionIfEmergencyStopBlocking(created.id)
+      assert.equal(result.held, false)
+      const row = await getRequestById(created.id)
+      assert.equal(row?.status, 'pending')
+    } finally {
+      await cleanupSession(id)
+      await resetEmergencyStopForTests()
+    }
   })
 })
 
 test('holdSubmittedSessionIfEmergencyStopBlocking holds new scheduled submits and tracks ids', async () => {
   await withObservatorySiteAsync('pomfret', async () => {
-    await resetEmergencyStopForTests()
-    await armEmergencyStop('James Tian', ['already-held'])
-    const created = await seedPendingSession()
-    await patchRequestScheduleInsight(created.id, {
-      status: 'scheduled',
-      plannedStartIso: new Date().toISOString(),
-      reasons: ['Would have run tonight.'],
-    })
+    let id: string | undefined
+    try {
+      await resetEmergencyStopForTests()
+      await armEmergencyStop('James Tian', ['already-held'])
+      const created = await seedPendingSession()
+      id = created.id
+      await patchRequestScheduleInsight(created.id, {
+        status: 'scheduled',
+        plannedStartIso: new Date().toISOString(),
+        reasons: ['Would have run tonight.'],
+      })
 
-    const result = await holdSubmittedSessionIfEmergencyStopBlocking(created.id)
-    assert.equal(result.held, true)
-    assert.equal(result.row?.status, 'on_hold')
-    assert.equal(result.row?.onHoldFromStatus, 'scheduled')
-    assert.deepEqual(result.row?.scheduleReasons, [EMERGENCY_STOP_SUBMIT_HOLD_REASON])
+      const result = await holdSubmittedSessionIfEmergencyStopBlocking(created.id)
+      assert.equal(result.held, true)
+      assert.equal(result.row?.status, 'on_hold')
+      assert.equal(result.row?.onHoldFromStatus, 'scheduled')
+      assert.deepEqual(result.row?.scheduleReasons, [EMERGENCY_STOP_SUBMIT_HOLD_REASON])
 
-    const state = await getEmergencyStopState()
-    assert.ok(state?.heldSessionIds.includes('already-held'))
-    assert.ok(state?.heldSessionIds.includes(created.id))
-    await resetEmergencyStopForTests()
+      const state = await getEmergencyStopState()
+      assert.ok(state?.heldSessionIds.includes('already-held'))
+      assert.ok(state?.heldSessionIds.includes(created.id))
+    } finally {
+      await cleanupSession(id)
+      await resetEmergencyStopForTests()
+    }
   })
 })
 
 test('holdSubmittedSessionIfEmergencyStopBlocking holds pending submits during stopped ESTOP', async () => {
   await withObservatorySiteAsync('pomfret', async () => {
-    await resetEmergencyStopForTests()
-    const { state: armed } = await armEmergencyStop('admin', [])
-    const { markEmergencyStopCompleted } = await import('@/lib/imaging/session/emergency-stop')
-    await markEmergencyStopCompleted(armed.queueId)
+    let id: string | undefined
+    try {
+      await resetEmergencyStopForTests()
+      const { state: armed } = await armEmergencyStop('admin', [])
+      const { markEmergencyStopCompleted } = await import('@/lib/imaging/session/emergency-stop')
+      await markEmergencyStopCompleted(armed.queueId)
 
-    const created = await seedPendingSession()
-    const result = await holdSubmittedSessionIfEmergencyStopBlocking(created.id)
-    assert.equal(result.held, true)
-    assert.equal(result.row?.status, 'on_hold')
-    assert.equal(result.row?.onHoldFromStatus, 'pending')
+      const created = await seedPendingSession()
+      id = created.id
+      const result = await holdSubmittedSessionIfEmergencyStopBlocking(created.id)
+      assert.equal(result.held, true)
+      assert.equal(result.row?.status, 'on_hold')
+      assert.equal(result.row?.onHoldFromStatus, 'pending')
 
-    const state = await getEmergencyStopState()
-    assert.ok(state?.heldSessionIds.includes(created.id))
-    await resetEmergencyStopForTests()
+      const state = await getEmergencyStopState()
+      assert.ok(state?.heldSessionIds.includes(created.id))
+    } finally {
+      await cleanupSession(id)
+      await resetEmergencyStopForTests()
+    }
   })
 })

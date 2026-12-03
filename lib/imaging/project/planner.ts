@@ -2169,9 +2169,9 @@ export async function reconcileActiveInProgressProjectTonight(
 
   const pendingForFifo = options?.pendingForFifo
   if (pendingForFifo && projectMustYieldToEarlierFifo(active, pendingForFifo, nightKey)) {
-    await replaceScheduledSubsForNightKey(active.id, nightKey, [], {
-      clearReason: 'Paused: moved behind higher-priority queue sessions (FIFO).',
-    })
+    // Yield placement to earlier FIFO peers in the main reconcile pass.
+    // Do not wipe planned/scheduled/on_hold — that undoes admin unhold and
+    // prevents the in-order project step from reclaiming tonight's slot.
     return undefined
   }
 

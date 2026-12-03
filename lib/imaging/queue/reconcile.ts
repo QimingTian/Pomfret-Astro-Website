@@ -194,26 +194,24 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
 
     const fifoMinusForceRun = subtractAdminForceRunsFromFree(fullNightFree, forceRunOccupancy)
 
-    // Peek the on-board / blocking project before pre-FIFO placement so a Move Session
-    // demotion can schedule it into leftover free time after earlier peers.
+    // Pre-place only when this project is already FIFO head (not yielding). If it must
+    // yield to earlier peers, place it in-order inside the FIFO loop below so later
+    // sessions cannot jump ahead of it.
     const projectsBeforeActive = await listProjects()
     const onBoardPeek = projectsBeforeActive.find((p) => p.status === 'in_progress' && p.onBoard)
     const activePeek = onBoardPeek ?? projectsBeforeActive.find((p) => p.status === 'in_progress')
-    const deferredActiveId =
-      activePeek &&
+    const activeMustYield =
+      !!activePeek &&
       remainingFramesTotal(activePeek) > 0 &&
       projectMustYieldToEarlierFifo(activePeek, pending, nightKey)
-        ? activePeek.id
-        : null
 
-    const activeProject = await reconcileActiveInProgressProjectTonight(
-      fifoMinusForceRun,
-      permitted,
-      now,
-      { pendingForFifo: pending }
-    )
+    let activeProject = activeMustYield
+      ? undefined
+      : await reconcileActiveInProgressProjectTonight(fifoMinusForceRun, permitted, now, {
+          pendingForFifo: pending,
+        })
 
-    const reservedIntervals = activeProject ? projectAltitudeHoldIntervals(activeProject, now) : []
+    let reservedIntervals = activeProject ? projectAltitudeHoldIntervals(activeProject, now) : []
     const adminClosedOccupancy = await getAdminClosedWindowsInRange(windowStartMs, deadlineMs)
 
     let fifoFree = fullNightFree
@@ -227,8 +225,6 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
       deadlineMs,
       nowMs
     )
-    // Fresh store read after active reconcile — reserve any tonight project subs already
-    // persisted (in-progress project Session N) before FIFO plans the next pending project.
     const projectsAfterActive = await listProjects()
     for (const occ of collectTonightProjectSubSessionOccupancy(
       projectsAfterActive,
@@ -248,7 +244,25 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
       ...forceRunSubOccupancy,
     ]
 
-    const orderedBySubmission = [...pending].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    type FifoItem =
+      | { kind: 'queue'; row: ImagingRequest }
+      | { kind: 'active_project'; project: ImagingProject }
+
+    const pendingIds = new Set(pending.map((p) => p.id))
+    const fifoItems: FifoItem[] = pending.map((row) => ({ kind: 'queue', row }))
+    if (
+      activePeek &&
+      remainingFramesTotal(activePeek) > 0 &&
+      !pendingIds.has(activePeek.id)
+    ) {
+      fifoItems.push({ kind: 'active_project', project: activePeek })
+    }
+    fifoItems.sort((a, b) => {
+      const ca = a.kind === 'queue' ? a.row.createdAt : a.project.createdAt
+      const cb = b.kind === 'queue' ? b.row.createdAt : b.project.createdAt
+      return ca.localeCompare(cb)
+    })
+
     // Full FIFO replan: clear prior slots (except active admin force-runs) so a later
     // scheduled row cannot block an earlier peer on this pass.
     let working: ImagingRequest[] = pending.map((p) => {
@@ -263,10 +277,56 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
       return { ...p, status: 'pending' as const, plannedStartIso: null }
     })
 
-    for (const r of orderedBySubmission) {
+    const refreshProjectReservations = async (projectId: string): Promise<void> => {
+      const fresh = await getProjectById(projectId)
+      if (!fresh) return
+      activeProject = fresh
+      reservedIntervals = projectHasOpenSessionsForNightKey(fresh, nightKey)
+        ? projectAltitudeHoldIntervals(fresh, now)
+        : []
+      if (projectHasOpenSessionsForNightKey(fresh, nightKey)) {
+        fifoFree = plannerFreeIntervalsBehindInProgressProject(fresh, fullNightFree, nightKey, now)
+        fifoFree = subtractAdminForceRunsFromFree(fifoFree, forceRunOccupancy)
+      }
+      projectSubSessions = [
+        ...collectTonightProjectSubSessionOccupancy(
+          await listProjects(),
+          nightKey,
+          windowStartMs,
+          deadlineMs
+        ),
+        ...forceRunSubOccupancy,
+      ]
+      for (const occ of projectSubSessions) {
+        fifoFree = subtractOccupiedFromFree(fifoFree, { startMs: occ.startMs, endMs: occ.endMs })
+      }
+    }
+
+    for (const item of fifoItems) {
+      if (item.kind === 'active_project') {
+        if (hasInProgressSessionTonight(item.project, nightKey)) {
+          await refreshProjectReservations(item.project.id)
+          continue
+        }
+        const { plans } = await reconcileOneProjectTonight(
+          item.project,
+          fifoFree,
+          permitted,
+          nightKey,
+          now
+        )
+        fifoFree = subtractProjectTonightPlansFromFree(fifoFree, plans)
+        await refreshProjectReservations(item.project.id)
+        continue
+      }
+
+      const r = item.row
       if (r.projectMode) {
         if (activeProject && r.id === activeProject.id) continue
-        if (deferredActiveId && r.id === deferredActiveId) continue
+        if (activePeek && r.id === activePeek.id) {
+          // Queue row for the same in-progress project: place via active_project item.
+          continue
+        }
         const project = await getProjectById(r.id)
         if (!project || project.status !== 'pending') continue
 
@@ -344,18 +404,6 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
           status: 'pending',
           plannedStartIso: null,
         }
-      }
-    }
-
-    // Demoted on-board project: place into leftover free time after earlier FIFO peers.
-    if (deferredActiveId) {
-      const deferred = await getProjectById(deferredActiveId)
-      if (
-        deferred &&
-        remainingFramesTotal(deferred) > 0 &&
-        !hasInProgressSessionTonight(deferred, nightKey)
-      ) {
-        await reconcileOneProjectTonight(deferred, fifoFree, permitted, nightKey, now)
       }
     }
   }

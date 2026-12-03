@@ -93,3 +93,31 @@ test('already-imaging tonight sub is not paused mid-run', () => {
     false
   )
 })
+
+test('scheduled tonight sub resumes head rules for later FIFO peers', () => {
+  const p = project({
+    createdAt: '2026-12-03T03:00:00.000Z',
+    nights: [
+      {
+        id: 'proj-1::night-2',
+        nightKey,
+        nightIndex: 2,
+        status: 'scheduled',
+        filterPlansTonight: [{ filterName: 'H', exposureSeconds: 300, count: 1 }],
+        plannedStartIso: '2026-12-03T04:00:00.000Z',
+        ninaSequenceJson: '{}',
+      },
+    ],
+  })
+  assert.equal(
+    projectMustYieldToEarlierFifo(
+      p,
+      [
+        { id: 'aldebaran', createdAt: '2026-12-03T01:00:00.000Z' },
+        { id: 'ngc', createdAt: '2026-12-03T04:00:00.000Z' },
+      ],
+      nightKey
+    ),
+    false
+  )
+})

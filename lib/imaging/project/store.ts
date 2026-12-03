@@ -646,8 +646,11 @@ export function projectHasOpenSessionsForNightKey(project: ImagingProject, night
 /**
  * Move Session pause: when an in-progress project is no longer first in FIFO
  * (`createdAt` later than waiting queue rows), treat it as paused — no jump-ahead
- * delivery / altitude hold — until higher-priority sessions leave the queue.
- * A sub-session already imaging tonight is not interrupted mid-run.
+ * delivery / full-night altitude hold — so higher-priority sessions can place first.
+ *
+ * Once this project already has a tonight `scheduled` / `in_progress` sub, it is
+ * no longer yielding: later FIFO peers must respect its occupancy / altitude hold.
+ * A sub-session already imaging tonight is never paused mid-run.
  */
 export function projectMustYieldToEarlierFifo(
   project: Pick<ImagingProject, 'id' | 'createdAt' | 'nights'>,
@@ -655,6 +658,8 @@ export function projectMustYieldToEarlierFifo(
   nightKey: string
 ): boolean {
   if (hasInProgressSessionTonight(project as ImagingProject, nightKey)) return false
+  // Already claimed tonight's slot → resume head rules for everything behind us.
+  if (projectHasOpenSessionsForNightKey(project as ImagingProject, nightKey)) return false
   return pending.some(
     (row) => row.id !== project.id && row.createdAt.localeCompare(project.createdAt) < 0
   )

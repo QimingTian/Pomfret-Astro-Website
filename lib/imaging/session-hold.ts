@@ -13,6 +13,7 @@ import {
   releaseRequestOnHold,
   type ImagingRequestStatus,
 } from '@/lib/imaging-queue-store'
+import { acknowledgeFailedSubTonightAutoHold } from '@/lib/imaging/session/failed-sub-auto-hold-ack'
 
 export type QueueHoldFromStatus = 'pending' | 'scheduled'
 export type ProjectNightHoldFromStatus = 'planned' | 'scheduled'
@@ -152,6 +153,9 @@ export async function releaseProjectNightHold(
   )
   const updated = await patchProject(projectId, { nights })
   if (!updated) return { error: 'Could not release sub-session hold.' }
+
+  // Operator (or ESTOP clear) resumed tonight — do not remint failed_sub auto-holds.
+  await acknowledgeFailedSubTonightAutoHold()
 
   void appendAuditLog({
     kind: 'queue.on_hold',

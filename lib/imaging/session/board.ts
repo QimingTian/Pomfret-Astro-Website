@@ -573,6 +573,23 @@ export async function boardPurgeCompletedOlderThan(maxAgeMs: number): Promise<st
   return removedIds
 }
 
+/** Rewrite `createdAt` for FIFO priority edits. Does not bump `updatedAt`. */
+export async function boardApplyCreatedAtOrder(
+  order: Array<{ id: string; createdAt: string }>
+): Promise<number> {
+  const prev = await readEntries()
+  const byId = new Map(order.map((row) => [row.id, row.createdAt]))
+  let changed = 0
+  const next = prev.map((entry) => {
+    const nextCreatedAt = byId.get(entry.id)
+    if (!nextCreatedAt || entry.createdAt === nextCreatedAt) return entry
+    changed += 1
+    return { ...entry, createdAt: nextCreatedAt }
+  })
+  if (changed > 0) await writeEntries(next)
+  return changed
+}
+
 export async function boardRemove(id: string): Promise<void> {
   const prev = await readEntries()
   await writeEntries(prev.filter((e) => e.id !== id))

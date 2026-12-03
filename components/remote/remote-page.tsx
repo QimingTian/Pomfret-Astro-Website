@@ -9,13 +9,13 @@ import { useAdaptivePoll } from '@/hooks/use-adaptive-poll'
 import { useSafetyMonitorStatus } from '@/hooks/use-safety-monitor-status'
 import { useSiteStream } from '@/lib/use-site-stream'
 import type { VariableStarRow } from '@/lib/variable-star-catalog'
-import type { OccultationEvent } from '@/lib/occultation/types'
 import {
   filterVariableStarCatalog,
   type VariableStarFilterId,
 } from '@/lib/variable-star/filters'
 import { formatRaDecPair } from '@/lib/format-radec'
 import { observatorySiteFetch, useObservatorySite } from '@/components/observatory-site-provider'
+import { adminCanAccessSite } from '@/lib/admin-site-access'
 import type { ObservatorySite } from '@/lib/observatory-sites'
 import {
   MIN_ALTITUDE_DEG,
@@ -141,7 +141,9 @@ type ResolvedCatalogObject = {
   dec: { sign: '+' | '-'; degree: number; minute: number; second: number }
 }
 
-type ImagingSessionTypeUi = 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
+type ImagingSessionTypeUi = 'dso' | 'variable_star' | 'exoplanet'
+/** Queue/saved rows may still carry the retired occultation type. */
+type ImagingSessionTypeStored = ImagingSessionTypeUi | 'asteroid_occultation'
 type ProjectModeTri = 'off' | 'on' | 'mosaic'
 type VariableStarLookupSource = 'catalog' | 'simbad'
 type VariableStarFilterUi = VariableStarFilterId
@@ -313,6 +315,13 @@ export default function RemotePage() {
   const safetyStatus = useSafetyMonitorStatus()
   const isLoggedIn = member.status === 'authenticated'
   const isAdmin = member.status === 'authenticated' && member.isAdmin
+  const canReorderSessions =
+    member.status === 'authenticated' &&
+    adminCanAccessSite({
+      systemRole: member.user.systemRole,
+      memberships: member.user.memberships,
+      siteId,
+    })
 
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
@@ -366,7 +375,7 @@ export default function RemotePage() {
       downloadPath?: string
       hasPreview?: boolean
       previewPath?: string
-      sessionType?: ImagingSessionTypeUi
+      sessionType?: ImagingSessionTypeStored
       occultationEventIso?: string | null
       occultationDurationSeconds?: number | null
       occultationEventId?: string | null
@@ -415,6 +424,7 @@ export default function RemotePage() {
     {}
   )
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [reorderBusy, setReorderBusy] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
   const [deletePassword, setDeletePassword] = useState('')
@@ -624,10 +634,6 @@ export default function RemotePage() {
   } | null>(null)
   /** Until user taps a session duration pill, show `--` for estimated duration (not the clamped default). */
   const [variableStarDurationUserSelected, setVariableStarDurationUserSelected] = useState(false)
-  const [occultationEvents, setOccultationEvents] = useState<OccultationEvent[]>([])
-  const [occultationEventsLoading, setOccultationEventsLoading] = useState(false)
-  const [occultationEventsError, setOccultationEventsError] = useState<string | null>(null)
-  const [selectedOccultationId, setSelectedOccultationId] = useState('')
 
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [authModalSessionId, setAuthModalSessionId] = useState<string | null>(null)
@@ -1118,37 +1124,6 @@ export default function RemotePage() {
     setExoplanetListSelection('')
   }, [displayedExoplanets, exoplanetListSelection])
 
-  useEffect(() => {
-    if (sessionType !== 'asteroid_occultation') return
-    let cancelled = false
-    setOccultationEventsLoading(true)
-    setOccultationEventsError(null)
-    void (async () => {
-      try {
-        const res = await observatorySiteFetch('/api/imaging/occultations', siteId)
-        const data = await res.json().catch(() => ({}))
-        if (cancelled) return
-        if (!res.ok || data?.ok !== true || !Array.isArray(data.events)) {
-          setOccultationEvents([])
-          setOccultationEventsError(
-            typeof data.error === 'string' ? data.error : 'Failed to load occultations.'
-          )
-          return
-        }
-        setOccultationEvents(data.events as OccultationEvent[])
-      } catch {
-        if (!cancelled) {
-          setOccultationEvents([])
-          setOccultationEventsError('Failed to load occultations.')
-        }
-      } finally {
-        if (!cancelled) setOccultationEventsLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [sessionType, siteId])
 
   useEffect(() => {
     let mounted = true
@@ -1292,7 +1267,7 @@ export default function RemotePage() {
       const normalized = items
         .filter((x) => typeof x.id === 'string')
         .map((x) => {
-          const sessionType: ImagingSessionTypeUi =
+          const sessionType: ImagingSessionTypeStored =
             x.sessionType === 'variable_star' ||
             x.sessionType === 'exoplanet' ||
             x.sessionType === 'asteroid_occultation'
@@ -1918,7 +1893,6 @@ export default function RemotePage() {
   ])
 
   const canSaveRemoteSessionSpec = useMemo(() => {
-    if (sessionType === 'asteroid_occultation') return false
     if (!imagingAccess.ok) return false
     if (!requestName.trim()) return false
     if (!loggedInContact?.email) return false
@@ -1968,20 +1942,13 @@ export default function RemotePage() {
     variableStarDurationPick,
     variableStarBlockHours,
     filterPlans,
-    occultationEvents,
-    selectedOccultationId,
     exoplanetSubmitEphemeris,
   ])
 
   const captureRemoteSavedForm = useCallback((): RemoteSavedSessionFormV1 => {
     return {
       sessionType:
-        sessionType === 'variable_star' ||
-        sessionType === 'exoplanet' ||
-        sessionType === 'asteroid_occultation'
-          ? sessionType
-          : 'dso',
-      occultationEventId: selectedOccultationId || undefined,
+        sessionType === 'variable_star' || sessionType === 'exoplanet' ? sessionType : 'dso',
       requestName,
       raHourPart,
       raMinutePart,
@@ -2027,7 +1994,6 @@ export default function RemotePage() {
     exoplanetFilterSelection,
     frameIntervalSeconds,
     catalogQuery,
-    selectedOccultationId,
   ])
 
   const applyRemoteSavedForm = useCallback(
@@ -2043,7 +2009,6 @@ export default function RemotePage() {
           ? form.sessionType
           : 'dso'
       )
-      setSelectedOccultationId('')
       setRequestName(form.requestName)
       setRaHourPart(form.raHourPart)
       setRaMinutePart(form.raMinutePart)
@@ -2745,23 +2710,7 @@ export default function RemotePage() {
       | Array<Array<{ filterName: string; count: number; exposureSeconds: number }>>
       | undefined
 
-    const selectedOccultation =
-      sessionType === 'asteroid_occultation'
-        ? occultationEvents.find((event) => event.id === selectedOccultationId) ?? null
-        : null
-    if (sessionType === 'asteroid_occultation') {
-      if (!selectedOccultation) {
-        setSubmitError('Select an occultation.')
-        return
-      }
-      normalizedPlans = [
-        {
-          filterName: 'L',
-          count: selectedOccultation.exposureCount,
-          exposureSeconds: selectedOccultation.exposureSeconds,
-        },
-      ]
-    } else if (sessionType === 'variable_star' || sessionType === 'exoplanet') {
+    if (sessionType === 'variable_star' || sessionType === 'exoplanet') {
       normalizedPlans = [{ filterName: 'G', count: 1, exposureSeconds: 30 }]
     } else if (mosaicMode && mosaicDraft?.panels?.length) {
       const flushed = {
@@ -2849,24 +2798,22 @@ export default function RemotePage() {
     // Dither +5m is per single session only; project/mosaic totals omit it.
     const ditherForEstimate = sessionType === 'dso' && ditherEnabled && !projectMode
     const estimatedDurationSeconds =
-      sessionType === 'asteroid_occultation' && selectedOccultation
-        ? selectedOccultation.estimatedDurationSeconds
-        : sessionType === 'exoplanet' && exoplanetSubmitEphemeris
-          ? exoplanetEstimatedDurationSeconds(exoplanetSubmitEphemeris.transitDurationHours)
+      sessionType === 'exoplanet' && exoplanetSubmitEphemeris
+        ? exoplanetEstimatedDurationSeconds(exoplanetSubmitEphemeris.transitDurationHours)
         : sessionType === 'variable_star' && vsPick?.coordsOk
-        ? Math.round(
-            variableStarSessionDurationSeconds({
-              blockHours: variableStarBlockHours,
-              raHours: vsPick.raHours,
-              startMs: nauticalDuskUtc.getTime(),
-            })
-          )
-        : mosaicFilterPlansByPanel
-          ? mosaicFilterPlansByPanel.reduce(
-              (sum, plans) => sum + estimateDurationSecondsFromPlans(plans, { ditherEnabled: ditherForEstimate }),
-              0
+          ? Math.round(
+              variableStarSessionDurationSeconds({
+                blockHours: variableStarBlockHours,
+                raHours: vsPick.raHours,
+                startMs: nauticalDuskUtc.getTime(),
+              })
             )
-          : estimateDurationSecondsFromPlans(normalizedPlans, { ditherEnabled: ditherForEstimate })
+          : mosaicFilterPlansByPanel
+            ? mosaicFilterPlansByPanel.reduce(
+                (sum, plans) => sum + estimateDurationSecondsFromPlans(plans, { ditherEnabled: ditherForEstimate }),
+                0
+              )
+            : estimateDurationSecondsFromPlans(normalizedPlans, { ditherEnabled: ditherForEstimate })
 
     const variableStarAmplitudeMag =
       sessionType === 'variable_star' &&
@@ -2904,14 +2851,6 @@ export default function RemotePage() {
         cameraCoolingTempC,
         estimatedDurationSeconds,
         sessionType,
-        ...(sessionType === 'asteroid_occultation' && selectedOccultation
-          ? {
-              occultationEventIso: selectedOccultation.eventIso,
-              occultationDurationSeconds: selectedOccultation.durationSeconds,
-              occultationEventId: selectedOccultation.id,
-              occultationStarMagnitude: selectedOccultation.magnitude,
-            }
-          : {}),
         ...(variableStarAmplitudeMag != null && variableStarAmplitudeMag > 0
           ? { variableStarAmplitudeMag }
           : {}),
@@ -3120,6 +3059,40 @@ export default function RemotePage() {
     [canInteractWithSession, isAdmin, sessionOwnedByMe, sessionPasswords]
   )
 
+  const handleReorderSessions = useCallback(
+    async (orderedIds: string[]) => {
+      setReorderBusy(true)
+      setDeleteError(null)
+      try {
+        const res = await observatorySiteFetch('/api/imaging/queue/reorder', siteId, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderedIds }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok || data?.ok !== true) {
+          throw new Error(typeof data.error === 'string' ? data.error : 'Failed to reorder sessions.')
+        }
+        setQueueItems((prev) => {
+          const byId = new Map(prev.map((item) => [item.id, item]))
+          const next = orderedIds.map((id) => byId.get(id)).filter((item): item is (typeof prev)[number] => item != null)
+          for (const item of prev) {
+            if (!orderedIds.includes(item.id)) next.push(item)
+          }
+          return next
+        })
+        await refreshQueue()
+      } catch (err) {
+        setDeleteError(err instanceof Error ? err.message : 'Failed to reorder sessions.')
+        throw err
+      } finally {
+        setReorderBusy(false)
+      }
+    },
+    [refreshQueue, siteId]
+  )
+
   const handleDeleteSessionClick = useCallback((item: (typeof queueItems)[number]) => {
     setDeleteError(null)
     setDeleteTargetId(item.id)
@@ -3129,10 +3102,6 @@ export default function RemotePage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (sessionType === 'asteroid_occultation') {
-      setSubmitError('Asteroid occultation sessions are unavailable.')
-      return
-    }
     setSubmitError(null)
     setSubmitSuccess(null)
     setSubmitting(true)
@@ -3159,7 +3128,6 @@ export default function RemotePage() {
         ? item.sessionType
         : 'dso'
     )
-    setSelectedOccultationId('')
     setVariableStarPreviewStar(null)
     setVariableStarLastFoundName(null)
     setVariableStarListSelection('')
@@ -3304,25 +3272,6 @@ export default function RemotePage() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function applyOccultationEvent(event: OccultationEvent) {
-    applySexagesimalPartsFromRadec(
-      event.raHours,
-      event.decDeg,
-      setRaHourPart,
-      setRaMinutePart,
-      setRaSecondPart,
-      setDecSign,
-      setDecDegreePart,
-      setDecMinutePart,
-      setDecSecondPart
-    )
-    setRequestName(`${event.asteroid} occultation`)
-    setSelectedOccultationId(event.id)
-    setOutputMode('raw_zip')
-    setDitherEnabled(false)
-    setCatalogLookupError(null)
-    setCatalogLookupResult(null)
-  }
 
   function applyVariableStarCatalogRow(row: VariableStarRow, source: VariableStarLookupSource) {
     applySexagesimalPartsFromRadec(
@@ -3631,12 +3580,6 @@ export default function RemotePage() {
           setShowSaveRemoteSessionModal={setShowSaveRemoteSessionModal}
           dsoEstimatedDurationPreviewSeconds={dsoEstimatedDurationPreviewSeconds}
           variableStarEstimatedDurationPreviewSeconds={variableStarEstimatedDurationPreviewSeconds}
-          occultationEvents={occultationEvents}
-          occultationEventsLoading={occultationEventsLoading}
-          occultationEventsError={occultationEventsError}
-          selectedOccultationId={selectedOccultationId}
-          setSelectedOccultationId={setSelectedOccultationId}
-          applyOccultationEvent={applyOccultationEvent}
         />
         <div className="hidden lg:block h-full min-h-[16rem] w-px bg-black/10 dark:bg-white/10" />
         <RemoteScheduleStrip
@@ -3651,11 +3594,14 @@ export default function RemotePage() {
           queueItems={queueItems}
           deleteError={deleteError}
           canInteractWithSession={canInteractWithSession}
+          canReorderSessions={canReorderSessions}
+          reorderBusy={reorderBusy}
           sessionActionButtonClass={sessionActionButtonClass}
           onDownloadClick={handleDownloadClick}
           onCheckProgressClick={handleCheckProgressClick}
           onEditSessionClick={handleEditSessionClick}
           onDeleteSessionClick={handleDeleteSessionClick}
+          onReorderSessions={handleReorderSessions}
         />
         <div className="hidden lg:block h-full min-h-[16rem] w-px bg-black/10 dark:bg-white/10" />
         <section className="min-w-0 w-full">

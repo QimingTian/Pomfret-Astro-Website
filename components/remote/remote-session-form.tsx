@@ -8,7 +8,6 @@ import {
   authSecondaryButtonClass,
 } from '@/components/auth-ui'
 import type { VariableStarRow } from '@/lib/variable-star-catalog'
-import type { OccultationEvent } from '@/lib/occultation/types'
 import {
   VARIABLE_STAR_FILTER_OPTIONS,
   type VariableStarFilterId,
@@ -53,13 +52,8 @@ const FILTER_OPTIONS = [
   { value: 'O', label: 'Oxygen' },
 ] as const
 
-type ImagingSessionTypeUi = 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
+type ImagingSessionTypeUi = 'dso' | 'variable_star' | 'exoplanet'
 
-function occultationOptionLabel(event: OccultationEvent): string {
-  const utc = Number.isFinite(Date.parse(event.eventIso)) ? new Date(event.eventIso).toISOString().slice(11, 16) : event.eventIso
-  const mag = event.magnitude != null ? ` · mag ${event.magnitude.toFixed(1)}` : ''
-  return `${utc} UTC · ${event.asteroid}${mag}`
-}
 type ProjectModeTri = 'off' | 'on' | 'mosaic'
 type VariableStarLookupSource = 'catalog' | 'simbad'
 type VariableStarFilterUi = VariableStarFilterId
@@ -229,12 +223,6 @@ export type RemoteSessionFormProps = {
   setShowSaveRemoteSessionModal: Dispatch<SetStateAction<boolean>>
   dsoEstimatedDurationPreviewSeconds: number | null
   variableStarEstimatedDurationPreviewSeconds: number | null
-  occultationEvents: OccultationEvent[]
-  occultationEventsLoading: boolean
-  occultationEventsError: string | null
-  selectedOccultationId: string
-  setSelectedOccultationId: Dispatch<SetStateAction<string>>
-  applyOccultationEvent: (event: OccultationEvent) => void
 }
 
 export function RemoteSessionForm({
@@ -357,12 +345,6 @@ export function RemoteSessionForm({
   setShowSaveRemoteSessionModal,
   dsoEstimatedDurationPreviewSeconds,
   variableStarEstimatedDurationPreviewSeconds,
-  occultationEvents,
-  occultationEventsLoading,
-  occultationEventsError,
-  selectedOccultationId,
-  setSelectedOccultationId,
-  applyOccultationEvent,
   safetyStatus,
 }: RemoteSessionFormProps) {
   return (
@@ -631,50 +613,13 @@ export function RemoteSessionForm({
                   ? 'e.g. AW UMa Session 1'
                   : sessionType === 'exoplanet'
                     ? 'e.g. HD 189733 b transit'
-                    : sessionType === 'asteroid_occultation'
-                      ? 'e.g. (704) Interamnia occultation'
-                      : 'e.g. M31 LRGB Session 1'
+                    : 'e.g. M31 LRGB Session 1'
               }
               className="w-full rounded-full border border-gray-300 dark:border-gray-600 bg-transparent dark:bg-transparent px-3 py-2 text-sm"
             />
           </label>
           <div className="sm:col-span-2 space-y-3">
-            {sessionType === 'asteroid_occultation' ? (
-              <div className="space-y-3">
-                {occultationEventsLoading && (
-                  <p className="text-xs text-gray-400">Loading tonight&apos;s occultations…</p>
-                )}
-                {occultationEventsError && !occultationEventsLoading && (
-                  <p className="text-xs text-red-400">{occultationEventsError}</p>
-                )}
-                {!occultationEventsLoading && !occultationEventsError && occultationEvents.length === 0 && (
-                  <p className="text-xs text-gray-400">No asteroid occultations near this observatory tonight.</p>
-                )}
-                <label className="block w-full space-y-1">
-                  <span className="text-sm font-medium text-white">Event list</span>
-                  <select
-                    value={selectedOccultationId}
-                    disabled={occultationEventsLoading || occultationEvents.length === 0}
-                    onChange={(e) => {
-                      const id = e.target.value
-                      setSelectedOccultationId(id)
-                      const event = occultationEvents.find((row) => row.id === id)
-                      if (event) applyOccultationEvent(event)
-                    }}
-                    className={`box-border h-10 w-full appearance-none rounded-full border border-gray-300 dark:border-gray-600 bg-[#151616] px-3 py-2 text-sm leading-normal ${
-                      selectedOccultationId ? 'text-white' : 'text-gray-400'
-                    }`}
-                  >
-                    <option value="">-- Select an event --</option>
-                    {occultationEvents.map((event) => (
-                      <option key={event.id} value={event.id}>
-                        {occultationOptionLabel(event)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            ) : sessionType === 'variable_star' ? (
+            {sessionType === 'variable_star' ? (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <label className="block w-full space-y-1">
@@ -1308,11 +1253,6 @@ export function RemoteSessionForm({
                       exoplanetEstimatedDurationSeconds(selectedExoplanet.transitDurationHours ?? 2)
                     )
                   : '--'
-              : sessionType === 'asteroid_occultation'
-                ? (() => {
-                    const selected = occultationEvents.find((event) => event.id === selectedOccultationId)
-                    return selected ? formatDurationShort(selected.estimatedDurationSeconds) : '--'
-                  })()
                 : dsoEstimatedDurationPreviewSeconds == null
                   ? '--'
                   : formatDurationShort(dsoEstimatedDurationPreviewSeconds)}

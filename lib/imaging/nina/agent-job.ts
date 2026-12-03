@@ -14,7 +14,6 @@ import { resolveExoplanetFrameIntervalSeconds } from '@/lib/exoplanet/frame-inte
 import { exoplanetWindowFromQueueRow } from '@/lib/exoplanet/submission'
 import { usesVariableStarSequenceTemplate } from '@/lib/imaging/sequence-template'
 import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
-import { OCCULTATION_FILTER } from '@/lib/occultation/plan'
 import {
   estopDiscordMessageForState,
   isWeatherSafetyEmergencyStopActor,
@@ -140,11 +139,7 @@ export function sequenceParamsFromQueueRequest(r: ImagingRequest): NinaAgentRunP
   const params: NinaAgentRunParams = {
     raHoursDecimal: r.raHours,
     decDegDecimal: r.decDeg,
-    filterName: usesVariableStarSequenceTemplate(templateKind)
-      ? 'G'
-      : templateKind === 'asteroid_occultation'
-        ? OCCULTATION_FILTER
-        : r.filter,
+    filterName: usesVariableStarSequenceTemplate(templateKind) ? 'G' : r.filter,
     exposureSeconds: r.exposureSeconds,
     exposureCount: r.count,
     pomfretQueueId: r.id,

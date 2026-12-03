@@ -898,6 +898,7 @@ export async function patchProject(
       | 'nights'
       | 'remainingByFilter'
       | 'onBoard'
+      | 'createdAt'
       | 'updatedAt'
       | 'completedAt'
       | 'activePanelIndex'

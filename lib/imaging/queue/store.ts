@@ -36,13 +36,6 @@ import { altitudeCoverageMsAtMinAltitude, pomfretTargetObservabilityError } from
 import { formatRaDecTargetLabel } from '@/lib/format-radec'
 import type { ImagingSequenceTemplate } from '@/lib/imaging/sequence-template'
 import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
-import {
-  OCCULTATION_EXPOSURE_MAX_SEC,
-  OCCULTATION_EXPOSURE_MIN_SEC,
-  OCCULTATION_FILTER,
-  occultationExposurePlan,
-  occultationSubExposureSeconds,
-} from '@/lib/occultation/plan'
 
 /** Queue lifecycle: mutually exclusive (no separate scheduleStatus flag). */
 export type ImagingRequestStatus =
@@ -85,7 +78,7 @@ export interface ImagingRequest {
   plannedStartIso?: string | null
   scheduleReasons?: string[]
   sequenceTemplate?: ImagingSequenceTemplate
-  /** Predicted occultation instant. Planned start is locked 22 minutes before this. */
+  /** Legacy occultation fields; new submissions are rejected. */
   occultationEventIso?: string | null
   occultationDurationSeconds?: number | null
   occultationEventId?: string | null
@@ -575,7 +568,7 @@ export interface CreateImagingInput {
   lastName?: string | null
   email?: string | null
   sequenceTemplate?: ImagingSequenceTemplate
-  /** Predicted occultation instant. The server recomputes start, frame count, and duration from this. */
+  /** Legacy occultation fields; new submissions are rejected. */
   occultationEventIso?: string | null
   occultationDurationSeconds?: number | null
   occultationEventId?: string | null
@@ -610,41 +603,6 @@ function targetLabelFromCoords(raHours: number, decDeg: number): string {
   return formatRaDecTargetLabel(raHours, decDeg)
 }
 
-type OccultationSubmission = {
-  exposureSeconds: number
-  count: number
-  estimatedDurationSeconds: number
-  occultationEventIso: string
-  occultationDurationSeconds: number | null
-  occultationEventId?: string
-}
-
-function readOccultationSubmission(
-  input: CreateImagingInput
-): OccultationSubmission | { error: string } | null {
-  if (imagingSequenceTemplate(input.sequenceTemplate) !== 'asteroid_occultation') return null
-  const eventIso = typeof input.occultationEventIso === 'string' ? input.occultationEventIso.trim() : ''
-  const eventMs = Date.parse(eventIso)
-  if (!eventIso || !Number.isFinite(eventMs)) return { error: 'Occultation event time is required' }
-  const durationRaw = input.occultationDurationSeconds
-  const durationSeconds =
-    typeof durationRaw === 'number' && Number.isFinite(durationRaw) && durationRaw > 0 ? durationRaw : null
-  const magnitudeRaw = input.occultationStarMagnitude
-  const magnitude =
-    typeof magnitudeRaw === 'number' && Number.isFinite(magnitudeRaw) ? magnitudeRaw : null
-  const exposureSeconds = occultationSubExposureSeconds(magnitude)
-  const plan = occultationExposurePlan(eventMs, durationSeconds, exposureSeconds)
-  const eventId =
-    typeof input.occultationEventId === 'string' ? input.occultationEventId.trim().slice(0, 80) : ''
-  return {
-    exposureSeconds: plan.exposureSeconds,
-    count: plan.exposureCount,
-    estimatedDurationSeconds: plan.estimatedDurationSeconds,
-    occultationEventIso: new Date(eventMs).toISOString(),
-    occultationDurationSeconds: durationSeconds,
-    ...(eventId ? { occultationEventId: eventId } : {}),
-  }
-}
 
 export async function createRequest(input: CreateImagingInput): Promise<ImagingRequest | { error: string }> {
   await ensureLoadedFromDisk()
@@ -687,14 +645,13 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   }
 
   const sequenceTemplate = imagingSequenceTemplate(input.sequenceTemplate)
-  const occultationSubmission = readOccultationSubmission(input)
-  if (occultationSubmission && 'error' in occultationSubmission) return occultationSubmission
+  if (sequenceTemplate === 'asteroid_occultation') {
+    return { error: 'Asteroid occultation sessions are unavailable.' }
+  }
   const exoplanetSubmission = parseExoplanetEphemerisInput(input)
   if (exoplanetSubmission && 'error' in exoplanetSubmission) return exoplanetSubmission
-  const exposureSeconds = occultationSubmission
-    ? occultationSubmission.exposureSeconds
-    : Math.round(Number(input.exposureSeconds))
-  const count = occultationSubmission ? occultationSubmission.count : Math.round(Number(input.count))
+  const exposureSeconds = Math.round(Number(input.exposureSeconds))
+  const count = Math.round(Number(input.count))
 
   const mosaicMode = sequenceTemplate === 'dso' && input.mosaicMode === true
   const projectMode =
@@ -702,13 +659,11 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   const filterRaw =
     usesVariableStarSequenceTemplate(sequenceTemplate)
       ? 'G'
-      : sequenceTemplate === 'asteroid_occultation'
-        ? OCCULTATION_FILTER
-        : input.filter == null
+      : input.filter == null
+        ? ''
+        : input.filter === ''
           ? ''
-          : input.filter === ''
-            ? ''
-            : String(input.filter).trim().slice(0, MAX_FILTER)
+          : String(input.filter).trim().slice(0, MAX_FILTER)
   if (!filterRaw) {
     return { error: 'Filter is required' }
   }
@@ -716,9 +671,7 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   const normalizedFilterPlans =
     usesVariableStarSequenceTemplate(sequenceTemplate)
       ? [{ filterName: 'G', exposureSeconds, count }]
-      : sequenceTemplate === 'asteroid_occultation'
-        ? [{ filterName: OCCULTATION_FILTER, exposureSeconds, count }]
-        : Array.isArray(input.filterPlans) && input.filterPlans.length > 0
+      : Array.isArray(input.filterPlans) && input.filterPlans.length > 0
           ? input.filterPlans
               .map((p) => {
                 const filterName = typeof p.filterName === 'string' ? p.filterName.trim().slice(0, MAX_FILTER) : ''
@@ -735,16 +688,11 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   for (const plan of normalizedFilterPlans) {
     if (
       !Number.isFinite(plan.exposureSeconds) ||
-      plan.exposureSeconds <
-        (sequenceTemplate === 'asteroid_occultation' ? OCCULTATION_EXPOSURE_MIN_SEC : 1) ||
-      plan.exposureSeconds >
-        (sequenceTemplate === 'asteroid_occultation' ? OCCULTATION_EXPOSURE_MAX_SEC : 3600)
+      plan.exposureSeconds < 1 ||
+      plan.exposureSeconds > 3600
     ) {
       return {
-        error:
-          sequenceTemplate === 'asteroid_occultation'
-            ? `Exposure must be between ${OCCULTATION_EXPOSURE_MIN_SEC} and ${OCCULTATION_EXPOSURE_MAX_SEC} seconds`
-            : 'Exposure must be between 1 and 3600 seconds',
+        error: 'Exposure must be between 1 and 3600 seconds',
       }
     }
     if (!Number.isFinite(plan.count) || plan.count < 1) {
@@ -778,15 +726,11 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
 
   const notes: string | null = null
   const outputMode: 'raw_zip' | 'stacked_master' | 'none' =
-    sequenceTemplate === 'asteroid_occultation'
-      ? input.outputMode === 'none'
+    input.outputMode === 'stacked_master'
+      ? 'stacked_master'
+      : input.outputMode === 'none'
         ? 'none'
         : 'raw_zip'
-      : input.outputMode === 'stacked_master'
-        ? 'stacked_master'
-        : input.outputMode === 'none'
-          ? 'none'
-          : 'raw_zip'
   if (
     outputMode === 'stacked_master' &&
     normalizedFilterPlans.some((p) => p.exposureSeconds !== STACKED_MASTER_REQUIRED_EXPOSURE_SECONDS)
@@ -802,10 +746,8 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
         }
       : undefined
   const estimatedDurationSeconds =
-    occultationSubmission
-      ? occultationSubmission.estimatedDurationSeconds
-      : exoplanetSubmission
-        ? exoplanetSubmission.estimatedDurationSeconds
+    exoplanetSubmission
+      ? exoplanetSubmission.estimatedDurationSeconds
       : sequenceTemplate === 'variable_star'
       ? (() => {
           const custom = variableStarDurationFromClientEstimate(
@@ -919,15 +861,6 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
     ninaSequenceJson,
     ...(sessionPasswordHash ? { sessionPasswordHash } : {}),
     sequenceTemplate,
-    ...(occultationSubmission
-      ? {
-          occultationEventIso: occultationSubmission.occultationEventIso,
-          occultationDurationSeconds: occultationSubmission.occultationDurationSeconds,
-          ...(occultationSubmission.occultationEventId
-            ? { occultationEventId: occultationSubmission.occultationEventId }
-            : {}),
-        }
-      : {}),
     ...(variableStarAmplitudeMag != null ? { variableStarAmplitudeMag } : {}),
     ...(variableStarFrameIntervalMinutes != null
       ? { variableStarFrameIntervalMinutes }
@@ -1005,8 +938,9 @@ export async function updatePendingRequestById(
   }
 
   const sequenceTemplate = imagingSequenceTemplate(input.sequenceTemplate)
-  const occultationSubmission = readOccultationSubmission(input)
-  if (occultationSubmission && 'error' in occultationSubmission) return occultationSubmission
+  if (sequenceTemplate === 'asteroid_occultation') {
+    return { error: 'Asteroid occultation sessions are unavailable.' }
+  }
   const exoplanetSubmission = parseExoplanetEphemerisInput({
     sequenceTemplate,
     exoplanetPeriodDays:
@@ -1023,29 +957,23 @@ export async function updatePendingRequestById(
       input.frameIntervalSeconds !== undefined ? input.frameIntervalSeconds : current.frameIntervalSeconds,
   })
   if (exoplanetSubmission && 'error' in exoplanetSubmission) return exoplanetSubmission
-  const exposureSeconds = occultationSubmission
-    ? occultationSubmission.exposureSeconds
-    : Math.round(Number(input.exposureSeconds))
-  const count = occultationSubmission ? occultationSubmission.count : Math.round(Number(input.count))
+  const exposureSeconds = Math.round(Number(input.exposureSeconds))
+  const count = Math.round(Number(input.count))
   const filterRaw =
     usesVariableStarSequenceTemplate(sequenceTemplate)
       ? 'G'
-      : sequenceTemplate === 'asteroid_occultation'
-        ? OCCULTATION_FILTER
-        : input.filter == null
+      : input.filter == null
+        ? ''
+        : input.filter === ''
           ? ''
-          : input.filter === ''
-            ? ''
-            : String(input.filter).trim().slice(0, MAX_FILTER)
+          : String(input.filter).trim().slice(0, MAX_FILTER)
   if (!filterRaw) return { error: 'Filter is required' }
   const filter = filterRaw
 
   const normalizedFilterPlans =
     usesVariableStarSequenceTemplate(sequenceTemplate)
       ? [{ filterName: 'G', exposureSeconds, count }]
-      : sequenceTemplate === 'asteroid_occultation'
-        ? [{ filterName: OCCULTATION_FILTER, exposureSeconds, count }]
-        : Array.isArray(input.filterPlans) && input.filterPlans.length > 0
+      : Array.isArray(input.filterPlans) && input.filterPlans.length > 0
           ? input.filterPlans
               .map((p) => {
                 const filterName = typeof p.filterName === 'string' ? p.filterName.trim().slice(0, MAX_FILTER) : ''
@@ -1059,16 +987,11 @@ export async function updatePendingRequestById(
   for (const plan of normalizedFilterPlans) {
     if (
       !Number.isFinite(plan.exposureSeconds) ||
-      plan.exposureSeconds <
-        (sequenceTemplate === 'asteroid_occultation' ? OCCULTATION_EXPOSURE_MIN_SEC : 1) ||
-      plan.exposureSeconds >
-        (sequenceTemplate === 'asteroid_occultation' ? OCCULTATION_EXPOSURE_MAX_SEC : 3600)
+      plan.exposureSeconds < 1 ||
+      plan.exposureSeconds > 3600
     ) {
       return {
-        error:
-          sequenceTemplate === 'asteroid_occultation'
-            ? `Exposure must be between ${OCCULTATION_EXPOSURE_MIN_SEC} and ${OCCULTATION_EXPOSURE_MAX_SEC} seconds`
-            : 'Exposure must be between 1 and 3600 seconds',
+        error: 'Exposure must be between 1 and 3600 seconds',
       }
     }
     if (!Number.isFinite(plan.count) || plan.count < 1) {
@@ -1086,15 +1009,11 @@ export async function updatePendingRequestById(
   if (!EMAIL_REGEX.test(email)) return { error: 'Invalid email format' }
 
   const outputMode: 'raw_zip' | 'stacked_master' | 'none' =
-    sequenceTemplate === 'asteroid_occultation'
-      ? input.outputMode === 'none'
+    input.outputMode === 'stacked_master'
+      ? 'stacked_master'
+      : input.outputMode === 'none'
         ? 'none'
         : 'raw_zip'
-      : input.outputMode === 'stacked_master'
-        ? 'stacked_master'
-        : input.outputMode === 'none'
-          ? 'none'
-          : 'raw_zip'
   if (
     outputMode === 'stacked_master' &&
     normalizedFilterPlans.some((p) => p.exposureSeconds !== STACKED_MASTER_REQUIRED_EXPOSURE_SECONDS)
@@ -1110,10 +1029,8 @@ export async function updatePendingRequestById(
         }
       : undefined
   const estimatedDurationSeconds =
-    occultationSubmission
-      ? occultationSubmission.estimatedDurationSeconds
-      : exoplanetSubmission
-        ? exoplanetSubmission.estimatedDurationSeconds
+    exoplanetSubmission
+      ? exoplanetSubmission.estimatedDurationSeconds
       : sequenceTemplate === 'variable_star'
         ? (() => {
             const custom = variableStarDurationFromClientEstimate(
@@ -1136,7 +1053,7 @@ export async function updatePendingRequestById(
           })()
         : dsoSessionDurationSeconds({ filterPlans: normalizedFilterPlans, ditherEnabled: input.ditherEnabled ?? current.ditherEnabled })
   const projectMode =
-    sequenceTemplate === 'asteroid_occultation' || sequenceTemplate === 'exoplanet'
+    sequenceTemplate === 'exoplanet'
       ? false
       : current.projectMode === true || input.mosaicMode === true || input.projectMode === true
   if (!projectMode) {
@@ -1237,9 +1154,9 @@ export async function updatePendingRequestById(
     ninaSequenceJson,
     sessionPasswordHash,
     sequenceTemplate,
-    occultationEventIso: occultationSubmission ? occultationSubmission.occultationEventIso : undefined,
-    occultationDurationSeconds: occultationSubmission ? occultationSubmission.occultationDurationSeconds : undefined,
-    occultationEventId: occultationSubmission?.occultationEventId,
+    occultationEventIso: undefined,
+    occultationDurationSeconds: undefined,
+    occultationEventId: undefined,
     variableStarAmplitudeMag: sequenceTemplate === 'variable_star' ? variableStarAmplitudeMag ?? null : undefined,
     variableStarFrameIntervalMinutes:
       sequenceTemplate === 'variable_star' ? variableStarFrameIntervalMinutes ?? null : undefined,
@@ -1264,9 +1181,7 @@ export async function updatePendingRequestById(
             : {}),
         }
       : { mosaicMode: false, mosaicPanels: undefined, mosaicFilterPlansByPanel: undefined }),
-    ...(sequenceTemplate === 'asteroid_occultation' || sequenceTemplate === 'exoplanet'
-      ? { projectMode: undefined }
-      : {}),
+    ...(sequenceTemplate === 'exoplanet' ? { projectMode: undefined } : {}),
   }
   delete (next as { scheduleStatus?: unknown }).scheduleStatus
   mem[idx] = next
@@ -1371,4 +1286,22 @@ export async function markQueueRejected(
   mem[idx] = next
   await persist()
   return next
+}
+
+/** Rewrite `createdAt` for FIFO priority edits. Does not bump `updatedAt`. */
+export async function applyQueueCreatedAtOrder(
+  order: Array<{ id: string; createdAt: string }>
+): Promise<number> {
+  await ensureLoadedFromDisk()
+  const mem = getMemory()
+  const byId = new Map(order.map((row) => [row.id, row.createdAt]))
+  let changed = 0
+  for (let i = 0; i < mem.length; i += 1) {
+    const nextCreatedAt = byId.get(mem[i]!.id)
+    if (!nextCreatedAt || mem[i]!.createdAt === nextCreatedAt) continue
+    mem[i] = { ...mem[i]!, createdAt: nextCreatedAt }
+    changed += 1
+  }
+  if (changed > 0) await persist()
+  return changed
 }

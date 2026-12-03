@@ -28,7 +28,6 @@ const cases: Array<{ name: string; params: Partial<NinaSequenceParams> }> = [
     },
   },
   { name: 'variable star', params: { templateKind: 'variable_star' } },
-  { name: 'occultation', params: { templateKind: 'asteroid_occultation' } },
 ]
 
 for (const { name, params } of cases) {
@@ -54,7 +53,7 @@ for (const { name, params } of cases) {
         item.$type.startsWith('NINA.Sequencer.Trigger.Guider.DitherAfterExposures')
       )
     assert.equal(dithers(off).length, 0)
-    if (name === 'variable star' || name === 'occultation') {
+    if (name === 'variable star') {
       assert.equal(dithers(on).length, 0)
       return
     }

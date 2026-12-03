@@ -516,30 +516,14 @@ def build_run_sequence(params: dict[str, Any]) -> dict[str, Any]:
     elif raw_kind == "exoplanet":
         kind = "exoplanet"
     elif raw_kind == "asteroid_occultation":
-        kind = "asteroid_occultation"
+        raise ValueError("Asteroid occultation sessions are unavailable.")
     else:
         kind = "dso"
     vs_like = kind in ("variable_star", "exoplanet")
-    if kind == "asteroid_occultation":
-        try:
-            exposure_seconds = float(plans[0]["exposureSeconds"])
-        except (TypeError, ValueError, KeyError):
-            exposure_seconds = 1.0
-        if exposure_seconds <= 0:
-            exposure_seconds = 1.0
-        plans = [
-            {
-                "filterName": "L",
-                "exposureSeconds": exposure_seconds,
-                "exposureCount": max(1, int(round(float(plans[0]["exposureCount"])))),
-            }
-        ]
     if kind == "exoplanet":
         root = _load_template("Exoplanet Sequence.json")
     elif kind == "variable_star":
         root = _load_template("Variable Star Sequence.json")
-    elif kind == "asteroid_occultation":
-        root = _load_template("Asteroid Occultation Sequence.json")
     elif len(plans) > 1:
         root = _load_template("Classic DSO Imaging Sequence Multi Filter.json")
     else:
@@ -670,7 +654,7 @@ def build_run_sequence(params: dict[str, Any]) -> dict[str, Any]:
             "SiteId": site_id,
             "OutputMode": params.get("outputMode") or "raw_zip",
             "SequenceTemplate": kind,
-            "FilterName": "G" if vs_like else ("L" if kind == "asteroid_occultation" else plans[0]["filterName"]),
+            "FilterName": "G" if vs_like else plans[0]["filterName"],
             "FilterPlans": plans,
             "SessionProgressHint": 'POST JSON to /api/imaging/session-progress?site=<SiteId> with { "queueId": "<QueueId>", ... }',
         }

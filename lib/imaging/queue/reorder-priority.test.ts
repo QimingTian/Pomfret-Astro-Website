@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { reassignedCreatedAts } from '@/lib/imaging/queue/reorder-priority'
+
+test('reassignedCreatedAts maps new order onto sorted original timestamps', () => {
+  const current = new Map([
+    ['a', '2026-01-01T00:00:03.000Z'],
+    ['b', '2026-01-01T00:00:01.000Z'],
+    ['c', '2026-01-01T00:00:02.000Z'],
+  ])
+  // New visual order top→bottom: c, a, b → createdAts must ascend in that order
+  const next = reassignedCreatedAts(['c', 'a', 'b'], current)
+  assert.ok(!('error' in next))
+  assert.deepEqual(next, [
+    { id: 'c', createdAt: '2026-01-01T00:00:01.000Z' },
+    { id: 'a', createdAt: '2026-01-01T00:00:02.000Z' },
+    { id: 'b', createdAt: '2026-01-01T00:00:03.000Z' },
+  ])
+})
+
+test('reassignedCreatedAts rejects unknown ids', () => {
+  const next = reassignedCreatedAts(['missing'], new Map())
+  assert.deepEqual(next, { error: 'Unknown session id: missing' })
+})

@@ -404,7 +404,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  // FIFO priority: earliest submission first (matches queue scheduling order).
+  sessions.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
   const enriched = await Promise.all(
     sessions.map(async (s) => {

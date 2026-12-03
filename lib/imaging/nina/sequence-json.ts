@@ -5,13 +5,8 @@ import { currentSchedulingCustomization } from '@/lib/site-scheduling-customizat
 import { getTonightAstronomicalNightWindow } from '@/lib/sunrise-window'
 import classicSingleTemplate from '@/Classic DSO Imaging Sequence.json'
 import classicMultiTemplate from '@/Classic DSO Imaging Sequence Multi Filter.json'
-import asteroidOccultationTemplate from '@/Asteroid Occultation Sequence.json'
 import variableStarTemplate from '@/Variable Star Sequence.json'
 import exoplanetTemplate from '@/Exoplanet Sequence.json'
-import {
-  OCCULTATION_FILTER,
-  occultationSubExposureSeconds,
-} from '@/lib/occultation/plan'
 import {
   type ImagingSequenceTemplate,
   usesVariableStarSequenceTemplate,
@@ -24,7 +19,6 @@ import { resolveExoplanetFrameIntervalSeconds } from '@/lib/exoplanet/frame-inte
 
 const TEMPLATE_SINGLE_JSON = classicSingleTemplate as Record<string, unknown>
 const TEMPLATE_MULTI_JSON = classicMultiTemplate as Record<string, unknown>
-const TEMPLATE_ASTEROID_JSON = asteroidOccultationTemplate as Record<string, unknown>
 const TEMPLATE_VARIABLE_STAR_JSON = variableStarTemplate as Record<string, unknown>
 const TEMPLATE_EXOPLANET_JSON = exoplanetTemplate as Record<string, unknown>
 
@@ -504,47 +498,35 @@ function applyExoplanetFrameInterval(dso: Record<string, unknown>, intervalSecon
  * Throws if the template structure or $ids drift from the shipped file.
  */
 export function buildNinaSequenceJson(params: NinaSequenceParams): string {
+  if (params.templateKind === 'asteroid_occultation') {
+    throw new Error('Asteroid occultation sessions are unavailable.')
+  }
   const templateKind: ImagingSequenceTemplate =
     params.templateKind === 'variable_star'
       ? 'variable_star'
       : params.templateKind === 'exoplanet'
         ? 'exoplanet'
-        : params.templateKind === 'asteroid_occultation'
-          ? 'asteroid_occultation'
-          : 'dso'
+        : 'dso'
   const vsLike = usesVariableStarSequenceTemplate(templateKind)
   const normalizedPlans =
-    templateKind === 'asteroid_occultation'
-      ? [
+    Array.isArray(params.filterPlans) && params.filterPlans.length > 0
+      ? params.filterPlans
+      : [
           {
-            filterName: OCCULTATION_FILTER,
-            exposureSeconds:
-              Number.isFinite(params.exposureSeconds) && params.exposureSeconds > 0
-                ? params.exposureSeconds
-                : occultationSubExposureSeconds(null),
-            exposureCount: Math.max(1, Math.round(params.exposureCount)),
+            filterName: params.filterName,
+            exposureSeconds: params.exposureSeconds,
+            exposureCount: params.exposureCount,
           },
         ]
-      : Array.isArray(params.filterPlans) && params.filterPlans.length > 0
-        ? params.filterPlans
-        : [
-            {
-              filterName: params.filterName,
-              exposureSeconds: params.exposureSeconds,
-              exposureCount: params.exposureCount,
-            },
-          ]
 
   const templateRoot =
     templateKind === 'exoplanet'
       ? TEMPLATE_EXOPLANET_JSON
       : templateKind === 'variable_star'
         ? TEMPLATE_VARIABLE_STAR_JSON
-        : templateKind === 'asteroid_occultation'
-          ? TEMPLATE_ASTEROID_JSON
-          : normalizedPlans.length > 1
-            ? TEMPLATE_MULTI_JSON
-            : TEMPLATE_SINGLE_JSON
+        : normalizedPlans.length > 1
+          ? TEMPLATE_MULTI_JSON
+          : TEMPLATE_SINGLE_JSON
   const root = structuredClone(templateRoot) as Record<string, unknown>
   const usedIds = new Set<number>()
 
@@ -726,9 +708,7 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
       FilterName:
         vsLike
           ? 'G'
-          : templateKind === 'asteroid_occultation'
-            ? OCCULTATION_FILTER
-            : (normalizedPlans[0]?.filterName ?? params.filterName),
+          : (normalizedPlans[0]?.filterName ?? params.filterName),
       FilterPlans: normalizedPlans,
       SessionProgressHint:
         'POST JSON to /api/imaging/session-progress?site=<SiteId> with { "queueId": "<QueueId>", ... }',

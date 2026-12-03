@@ -18,8 +18,11 @@ import {
   collectTonightProjectSubSessionOccupancy,
   dropUndeliveredSubsBeforeNightKey,
   getProjectById,
+  hasInProgressSessionTonight,
   listProjects,
   projectHasOpenSessionsForNightKey,
+  projectMustYieldToEarlierFifo,
+  remainingFramesTotal,
   replaceScheduledSubsForNightKey,
   type ImagingProject,
 } from '@/lib/imaging-project-store'
@@ -191,10 +194,23 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
 
     const fifoMinusForceRun = subtractAdminForceRunsFromFree(fullNightFree, forceRunOccupancy)
 
+    // Peek the on-board / blocking project before pre-FIFO placement so a Move Session
+    // demotion can schedule it into leftover free time after earlier peers.
+    const projectsBeforeActive = await listProjects()
+    const onBoardPeek = projectsBeforeActive.find((p) => p.status === 'in_progress' && p.onBoard)
+    const activePeek = onBoardPeek ?? projectsBeforeActive.find((p) => p.status === 'in_progress')
+    const deferredActiveId =
+      activePeek &&
+      remainingFramesTotal(activePeek) > 0 &&
+      projectMustYieldToEarlierFifo(activePeek, pending, nightKey)
+        ? activePeek.id
+        : null
+
     const activeProject = await reconcileActiveInProgressProjectTonight(
       fifoMinusForceRun,
       permitted,
-      now
+      now,
+      { pendingForFifo: pending }
     )
 
     const reservedIntervals = activeProject ? projectAltitudeHoldIntervals(activeProject, now) : []
@@ -238,6 +254,7 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
     for (const r of orderedBySubmission) {
       if (r.projectMode) {
         if (activeProject && r.id === activeProject.id) continue
+        if (deferredActiveId && r.id === deferredActiveId) continue
         const project = await getProjectById(r.id)
         if (!project || project.status !== 'pending') continue
 
@@ -317,6 +334,18 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
           status: 'pending',
           plannedStartIso: null,
         }
+      }
+    }
+
+    // Demoted on-board project: place into leftover free time after earlier FIFO peers.
+    if (deferredActiveId) {
+      const deferred = await getProjectById(deferredActiveId)
+      if (
+        deferred &&
+        remainingFramesTotal(deferred) > 0 &&
+        !hasInProgressSessionTonight(deferred, nightKey)
+      ) {
+        await reconcileOneProjectTonight(deferred, fifoFree, permitted, nightKey, now)
       }
     }
   }

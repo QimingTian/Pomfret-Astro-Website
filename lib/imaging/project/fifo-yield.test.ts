@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { projectMustYieldToEarlierFifo, type ImagingProject } from './store'
+
+const nightKey = '2026-12-02'
+
+function project(partial: Partial<ImagingProject> & Pick<ImagingProject, 'createdAt' | 'nights'>): ImagingProject {
+  return {
+    id: 'proj-1',
+    projectMode: true,
+    createdAt: partial.createdAt,
+    updatedAt: partial.createdAt,
+    status: 'in_progress',
+    target: 'Sh2-224 Project',
+    raHours: 5.4,
+    decDeg: 42.9,
+    outputMode: 'raw_zip',
+    filterPlansTotal: [{ filterName: 'H', exposureSeconds: 300, count: 10 }],
+    remainingByFilter: [{ filterName: 'H', exposureSeconds: 300, countRemaining: 10 }],
+    nights: partial.nights,
+    onBoard: true,
+    ...partial,
+  }
+}
+
+test('FIFO top project does not yield', () => {
+  const p = project({
+    createdAt: '2026-12-03T01:00:00.000Z',
+    nights: [
+      {
+        id: 'proj-1::night-1',
+        nightKey,
+        nightIndex: 1,
+        status: 'failed',
+        filterPlansTonight: [{ filterName: 'H', exposureSeconds: 300, count: 1 }],
+      },
+    ],
+  })
+  assert.equal(
+    projectMustYieldToEarlierFifo(
+      p,
+      [{ id: 'later', createdAt: '2026-12-03T02:00:00.000Z' }],
+      nightKey
+    ),
+    false
+  )
+})
+
+test('Move Session to bottom pauses project behind earlier FIFO peers', () => {
+  const p = project({
+    createdAt: '2026-12-03T03:00:00.000Z',
+    nights: [
+      {
+        id: 'proj-1::night-1',
+        nightKey,
+        nightIndex: 1,
+        status: 'failed',
+        filterPlansTonight: [{ filterName: 'H', exposureSeconds: 300, count: 1 }],
+      },
+    ],
+  })
+  assert.equal(
+    projectMustYieldToEarlierFifo(
+      p,
+      [
+        { id: 'capella', createdAt: '2026-12-03T01:00:00.000Z' },
+        { id: 'aldebaran', createdAt: '2026-12-03T02:00:00.000Z' },
+      ],
+      nightKey
+    ),
+    true
+  )
+})
+
+test('already-imaging tonight sub is not paused mid-run', () => {
+  const p = project({
+    createdAt: '2026-12-03T03:00:00.000Z',
+    nights: [
+      {
+        id: 'proj-1::night-2',
+        nightKey,
+        nightIndex: 2,
+        status: 'in_progress',
+        filterPlansTonight: [{ filterName: 'H', exposureSeconds: 300, count: 1 }],
+        ninaSequenceJson: '{}',
+      },
+    ],
+  })
+  assert.equal(
+    projectMustYieldToEarlierFifo(
+      p,
+      [{ id: 'capella', createdAt: '2026-12-03T01:00:00.000Z' }],
+      nightKey
+    ),
+    false
+  )
+})

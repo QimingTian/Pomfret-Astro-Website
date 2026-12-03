@@ -4,7 +4,7 @@ import { buildNinaSequenceJson } from '@/lib/build-nina-sequence-json'
 import { projectNightSubId } from '@/lib/imaging-project-ids'
 import { dsoSessionDurationSeconds } from '@/lib/imaging-session-overhead'
 import { boardRemove, getBoardEntry, listBoardEntries } from '@/lib/imaging-session-board'
-import { getRequestById } from '@/lib/imaging-queue-store'
+import { getRequestById, listPending } from '@/lib/imaging-queue-store'
 import { emitSiteSessionsChanged } from '@/lib/imaging/site-events'
 import { postgresReadsEnabled } from '@/lib/db'
 import { REDIS_LIVE_KEYS } from '@/lib/db/data-plane'
@@ -615,13 +615,23 @@ export async function getProjectAwaitingSubSessionDelivery(
   stripNightKey?: string
 ): Promise<ImagingProject | undefined> {
   const onBoard = await getActiveOnBoardProject()
-  if (onBoard && getDeliverableNight(onBoard, stripNightKey)) return onBoard
+  const nightKey = stripNightKey ?? ''
+  const pending = nightKey ? await listPending() : []
+  if (onBoard && getDeliverableNight(onBoard, stripNightKey)) {
+    // Still imaging tonight → keep delivering. Otherwise respect Move Session FIFO.
+    if (!nightKey || hasInProgressSessionTonight(onBoard, nightKey)) return onBoard
+    if (!projectMustYieldToEarlierFifo(onBoard, pending, nightKey)) return onBoard
+  }
 
   const candidates = (await readProjects())
     .filter((p) => p.status === 'in_progress' && remainingFramesTotal(p) > 0)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
-  return candidates.find((p) => getDeliverableNight(p, stripNightKey) != null)
+  return candidates.find((p) => {
+    if (getDeliverableNight(p, stripNightKey) == null) return false
+    if (!nightKey || hasInProgressSessionTonight(p, nightKey)) return true
+    return !projectMustYieldToEarlierFifo(p, pending, nightKey)
+  })
 }
 
 /** True while this strip night still has a project night to shoot (not completed). */
@@ -629,6 +639,23 @@ export function projectHasOpenSessionsForNightKey(project: ImagingProject, night
   return project.nights.some(
     (n) =>
       n.nightKey === nightKey && (n.status === 'scheduled' || n.status === 'in_progress')
+  )
+}
+
+/**
+ * Move Session pause: when an in-progress project is no longer first in FIFO
+ * (`createdAt` later than waiting queue rows), treat it as paused — no jump-ahead
+ * delivery / altitude hold — until higher-priority sessions leave the queue.
+ * A sub-session already imaging tonight is not interrupted mid-run.
+ */
+export function projectMustYieldToEarlierFifo(
+  project: Pick<ImagingProject, 'id' | 'createdAt' | 'nights'>,
+  pending: Array<{ id: string; createdAt: string }>,
+  nightKey: string
+): boolean {
+  if (hasInProgressSessionTonight(project as ImagingProject, nightKey)) return false
+  return pending.some(
+    (row) => row.id !== project.id && row.createdAt.localeCompare(project.createdAt) < 0
   )
 }
 

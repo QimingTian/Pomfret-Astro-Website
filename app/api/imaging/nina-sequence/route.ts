@@ -33,11 +33,13 @@ import {
   getProjectAwaitingSubSessionDelivery,
   getProjectById,
   getProjectByNightSubId,
+  hasInProgressSessionTonight,
   listProjects,
   markNightInProgress,
   markProjectOnBoard,
   patchProject,
   projectHoldsQueueTonight,
+  projectMustYieldToEarlierFifo,
   releaseOnBoardProjectIfNothingDeliverable,
   remainingFramesTotal,
   projectTargetCoords,
@@ -168,9 +170,12 @@ function sequenceJsonFor(r: ImagingRequest): string | null {
 /** After the queue row is consumed, deliver sub-sessions by sub-session id (same path for every session index). */
 function shouldDeliverProjectSubSessionDirect(
   project: ImagingProject,
-  pending: ImagingRequest[]
+  pending: ImagingRequest[],
+  nightKey: string
 ): boolean {
-  if (project.onBoard) return true
+  // Move Session demotion: do not jump ahead of earlier FIFO peers unless already imaging.
+  if (projectMustYieldToEarlierFifo(project, pending, nightKey)) return false
+  if (project.onBoard || hasInProgressSessionTonight(project, nightKey)) return true
   return !pending.some((r) => r.id === project.id)
 }
 
@@ -521,7 +526,7 @@ export async function GET(request: NextRequest) {
   const projectDeferReasons: string[] = []
 
   const directProject = projectForSubDeliveryFresh ?? activeOnBoardAfterRelease
-  if (directProject && shouldDeliverProjectSubSessionDirect(directProject, pending)) {
+  if (directProject && shouldDeliverProjectSubSessionDirect(directProject, pending, nightKey)) {
     const delivered = await tryDeliverProjectSubSessionTonight(
       status,
       nightKey,
@@ -563,7 +568,14 @@ export async function GET(request: NextRequest) {
       }
       continue
     }
-    if (activeOnBoardAfterRelease && projectHoldsQueueTonight(activeOnBoardAfterRelease, nightKey)) {
+    const onBoardPausedForFifo =
+      activeOnBoardAfterRelease != null &&
+      projectMustYieldToEarlierFifo(activeOnBoardAfterRelease, pending, nightKey)
+    if (
+      activeOnBoardAfterRelease &&
+      !onBoardPausedForFifo &&
+      projectHoldsQueueTonight(activeOnBoardAfterRelease, nightKey)
+    ) {
       const projectAlt = isAltitudeAllowed(
         activeOnBoardAfterRelease.raHours,
         activeOnBoardAfterRelease.decDeg
@@ -620,7 +632,7 @@ export async function GET(request: NextRequest) {
       activeOnBoardAfterRelease ?? projectForSubDeliveryFresh
     )
 
-    if (projectForSubDeliveryFresh && shouldDeliverProjectSubSessionDirect(projectForSubDeliveryFresh, pending)) {
+    if (projectForSubDeliveryFresh && shouldDeliverProjectSubSessionDirect(projectForSubDeliveryFresh, pending, nightKey)) {
       const delivered = await tryDeliverProjectSubSessionTonight(
         status,
         nightKey,
@@ -667,7 +679,7 @@ export async function GET(request: NextRequest) {
       if (
         stuckProject &&
         allowRedeliverInProgress &&
-        shouldDeliverProjectSubSessionDirect(stuckProject, pending)
+        shouldDeliverProjectSubSessionDirect(stuckProject, pending, nightKey)
       ) {
         const delivered = await tryDeliverProjectSubSessionTonight(
           status,
@@ -756,7 +768,7 @@ export async function GET(request: NextRequest) {
   if (!consumed) {
     if (selected.projectMode) {
       const project = await getProjectById(selected.id)
-      if (project && shouldDeliverProjectSubSessionDirect(project, pending)) {
+      if (project && shouldDeliverProjectSubSessionDirect(project, pending, nightKey)) {
         const delivered = await tryDeliverProjectSubSessionTonight(
           status,
           nightKey,

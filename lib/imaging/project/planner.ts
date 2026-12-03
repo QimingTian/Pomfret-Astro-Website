@@ -26,6 +26,7 @@ import {
   projectSchedulingBlockedReason,
   remainingFramesTotal,
   replaceScheduledSubsForNightKey,
+  projectMustYieldToEarlierFifo,
   tonightDurationSecondsFromPlans,
   patchProject,
   type FilterPlanRow,
@@ -2107,11 +2108,20 @@ export async function reconcileOneProjectTonight(
   return { plans, insight }
 }
 
+export type ReconcileActiveProjectOptions = {
+  /**
+   * Waiting queue rows (FIFO). When the active project must yield to an earlier
+   * `createdAt`, clear undelivered tonight subs and skip pre-FIFO placement.
+   */
+  pendingForFifo?: Array<{ id: string; createdAt: string }>
+}
+
 /** Refresh tonight sub-sessions for the one in-progress project (full night; not altitude-gapped). */
 export async function reconcileActiveInProgressProjectTonight(
   freeIntervals: Array<{ startMs: number; endMs: number }>,
   weatherPermittedIntervals: TimeInterval[],
-  now = new Date()
+  now = new Date(),
+  options?: ReconcileActiveProjectOptions
 ): Promise<ImagingProject | undefined> {
   await compactStaleProjectNights()
   await compactOrphanProjects()
@@ -2133,6 +2143,14 @@ export async function reconcileActiveInProgressProjectTonight(
   const blocker = onBoard ?? (await getBlockingInProgressProject())
   const active = onBoard ?? blocker
   if (!active || remainingFramesTotal(active) <= 0) return undefined
+
+  const pendingForFifo = options?.pendingForFifo
+  if (pendingForFifo && projectMustYieldToEarlierFifo(active, pendingForFifo, nightKey)) {
+    await replaceScheduledSubsForNightKey(active.id, nightKey, [], {
+      clearReason: 'Paused: moved behind higher-priority queue sessions (FIFO).',
+    })
+    return undefined
+  }
 
   const activeFree = subtractInProgressSubsTonight(active, freeIntervals, nightKey)
   await reconcileOneProjectTonight(active, activeFree, weatherPermittedIntervals, nightKey, now)

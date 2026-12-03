@@ -218,9 +218,9 @@ export function RemoteModals({
           <div
             role="dialog"
             aria-labelledby="night-picker-title"
-            className="w-full max-w-md rounded-xl bg-[#09090a] border border-gray-700 p-6 space-y-4"
+            className="flex max-h-[85vh] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-xl border border-gray-700 bg-[#09090a] p-6"
           >
-            <h2 id="night-picker-title" className="text-lg font-semibold text-white">
+            <h2 id="night-picker-title" className="shrink-0 text-lg font-semibold text-white">
               {nightPickerPurpose === 'download' ? 'Select session to download' : 'Select session'}
             </h2>
             {(() => {
@@ -255,16 +255,16 @@ export function RemoteModals({
                 )
               }
               return (
-                <>
+                <div className="mt-4 min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden pr-1">
                 {pickerNights.length === 0 ? (
                   <p className="text-sm text-gray-400 py-2">No Session Scheduled</p>
                 ) : (
-                <ul className="space-y-2 max-h-64 overflow-y-auto">
+                <ul className="max-h-48 space-y-2 overflow-y-auto sm:max-h-64">
                   {pickerNights.map((night) => (
-                    <li key={night.id}>
+                    <li key={night.id} className="min-w-0">
                       {nightPickerPurpose === 'download' ? (
-                        <div className="flex items-center justify-between gap-2 rounded-lg border border-gray-600 px-3 py-2">
-                          <div className="min-w-0 text-sm text-white">
+                        <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-gray-600 px-3 py-2">
+                          <div className="min-w-0 truncate text-sm text-white">
                             <span className="font-medium">{nightDisplayLabel(night)}</span>
                             <span className="text-gray-400"> · {night.nightKey}</span>
                           </div>
@@ -307,12 +307,14 @@ export function RemoteModals({
                             }
                             onOpenProgress(night.id)
                           }}
-                          className="w-full rounded-lg border border-gray-600 px-3 py-2 text-left text-sm text-white hover:bg-[#151616]"
+                          className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-gray-600 px-3 py-2 text-left text-sm text-white hover:bg-[#151616]"
                         >
-                          <span className="font-medium">{nightDisplayLabel(night)}</span>
-                          <span className="text-gray-400"> · {night.nightKey}</span>
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="font-medium">{nightDisplayLabel(night)}</span>
+                            <span className="text-gray-400"> · {night.nightKey}</span>
+                          </span>
                           <span
-                            className={`ml-2 text-xs font-semibold uppercase ${queueStatusBadgeClass(
+                            className={`shrink-0 text-xs font-semibold uppercase ${queueStatusBadgeClass(
                               night.status === 'in_progress' ? 'in_progress' : night.status
                             )}`}
                           >
@@ -327,7 +329,7 @@ export function RemoteModals({
                 {showProjectProgress && (
                   <>
                     <h2 className="text-lg font-semibold text-white">Project progress</h2>
-                    <div className="space-y-3">
+                    <div className="max-h-64 space-y-3 overflow-y-auto overflow-x-hidden sm:max-h-80">
                       {projectFilterProgress.map((filter, filterIndex) => {
                         const captured = editingProjectProgress
                           ? Number(projectProgressDraft[filterIndex] ?? filter.captured) || 0
@@ -338,10 +340,12 @@ export function RemoteModals({
                             : 0
                         const complete = captured >= filter.total
                         return (
-                          <div key={filter.filterName} className="space-y-1">
-                            <div className="flex items-baseline justify-between gap-2 text-xs">
-                              <span className="font-medium text-white">{filter.filterName}</span>
-                              <span className="text-gray-400">
+                          <div key={filter.filterName} className="min-w-0 space-y-1">
+                            <div className="flex min-w-0 items-baseline justify-between gap-2 text-xs">
+                              <span className="min-w-0 truncate font-medium text-white" title={filter.filterName}>
+                                {filter.filterName}
+                              </span>
+                              <span className="shrink-0 text-gray-400">
                                 {editingProjectProgress ? (
                                   <input
                                     aria-label={`${filter.filterName} completed frames`}
@@ -361,7 +365,7 @@ export function RemoteModals({
                               </span>
                             </div>
                             <div
-                              className="flex h-2.5 w-full overflow-hidden rounded-full"
+                              className="flex h-2.5 w-full min-w-0 overflow-hidden rounded-full"
                               role="progressbar"
                               aria-valuenow={filter.captured}
                               aria-valuemin={0}
@@ -381,10 +385,10 @@ export function RemoteModals({
                     {projectProgressError && <p role="alert" className="text-sm text-red-300">{projectProgressError}</p>}
                   </>
                 )}
-                </>
+                </div>
               )
             })()}
-            <div className="flex justify-start gap-2">
+            <div className="mt-4 flex shrink-0 justify-start gap-2">
               <button
                 type="button"
                 onClick={() => {

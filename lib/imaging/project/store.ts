@@ -1426,7 +1426,8 @@ export function collectTonightProjectSubSessionOccupancy(
 ): ProjectSubSessionOccupancy[] {
   const out: ProjectSubSessionOccupancy[] = []
   for (const project of projects) {
-    if (project.status !== 'in_progress' && project.status !== 'scheduled') continue
+    // Include pending projects: mosaics/projects stay pending until NINA delivery while
+    // tonight subs are already scheduled. Skipping them lets later FIFO singles overlap.
     for (const night of project.nights) {
       if (night.nightKey !== nightKey) continue
       if (night.status !== 'scheduled' && night.status !== 'in_progress') continue

@@ -22,3 +22,14 @@ test('reassignedCreatedAts rejects unknown ids', () => {
   const next = reassignedCreatedAts(['missing'], new Map())
   assert.deepEqual(next, { error: 'Unknown session id: missing' })
 })
+
+test('same FIFO order keeps identical createdAt mapping (no-op candidate)', () => {
+  const current = new Map([
+    ['b', '2026-01-01T00:00:01.000Z'],
+    ['c', '2026-01-01T00:00:02.000Z'],
+    ['a', '2026-01-01T00:00:03.000Z'],
+  ])
+  const next = reassignedCreatedAts(['b', 'c', 'a'], current)
+  assert.ok(!('error' in next))
+  assert.ok(next.every((row) => current.get(row.id) === row.createdAt))
+})

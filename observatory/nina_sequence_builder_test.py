@@ -306,18 +306,48 @@ class NinaSequenceBuilderTests(unittest.TestCase):
             }
         )
 
-        def has_cool(node):
+        def has_cool_camera(node):
             if isinstance(node, list):
-                return any(has_cool(x) for x in node)
+                return any(has_cool_camera(x) for x in node)
             if isinstance(node, dict):
                 t = node.get("$type")
                 if isinstance(t, str) and "CoolCamera" in t:
                     return True
-                return any(has_cool(v) for v in node.values())
+                return any(has_cool_camera(v) for v in node.values())
             return False
 
-        self.assertTrue(has_cool(cooled))
-        self.assertFalse(has_cool(plain))
+        def progress_texts(node, out=None):
+            if out is None:
+                out = []
+            if isinstance(node, list):
+                for x in node:
+                    progress_texts(x, out)
+                return out
+            if isinstance(node, dict):
+                t = node.get("$type")
+                if isinstance(t, str) and "HTTP.HttpClient" in t:
+                    body = node.get("HttpPostBody")
+                    if isinstance(body, str):
+                        try:
+                            parsed = json.loads(body)
+                            if isinstance(parsed, dict) and isinstance(parsed.get("text"), str):
+                                out.append(parsed["text"].strip())
+                            else:
+                                out.append(body.replace("\r\n", "\n").strip())
+                        except json.JSONDecodeError:
+                            out.append(body.replace("\r\n", "\n").strip())
+                for v in node.values():
+                    progress_texts(v, out)
+            return out
+
+        self.assertTrue(has_cool_camera(cooled))
+        self.assertFalse(has_cool_camera(plain))
+        cooled_texts = progress_texts(cooled)
+        plain_texts = progress_texts(plain)
+        self.assertIn("Cooling Camera", cooled_texts)
+        self.assertIn("Camera Cooled", cooled_texts)
+        self.assertNotIn("Cooling Camera", plain_texts)
+        self.assertNotIn("Camera Cooled", plain_texts)
 
     def test_templates_exist(self):
         folder = ROOT / "nina_templates"

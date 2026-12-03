@@ -719,7 +719,7 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
   applySessionProgressSiteInHttpUris(root, siteId)
 
   if (params.cameraCoolingTempC === null) {
-    removeCoolCameraInstructions(root)
+    removeCoolingSteps(root)
   } else if (typeof params.cameraCoolingTempC === 'number' && Number.isFinite(params.cameraCoolingTempC)) {
     applyCameraCoolingTemp(root, params.cameraCoolingTempC)
   }
@@ -729,19 +729,46 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
   return JSON.stringify(root, null, 2)
 }
 
+const COOLING_PROGRESS_TEXTS = new Set(['Cooling Camera', 'Camera Cooled'])
+
 function isCoolCameraInstruction(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const typeName = (value as Record<string, unknown>)['$type']
   return typeof typeName === 'string' && typeName.includes('CoolCamera')
 }
 
-/** Drop CoolCamera steps so NINA does not cool when the member chose No Cooling. */
-function removeCoolCameraInstructions(node: unknown): void {
+function sessionProgressHttpText(value: unknown): string | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const rec = value as Record<string, unknown>
+  const typeName = typeof rec['$type'] === 'string' ? rec['$type'] : ''
+  if (!typeName.includes('HTTP.HttpClient')) return null
+  const uri = rec['HttpUri']
+  if (typeof uri !== 'string' || !uri.includes('/api/imaging/session-progress')) return null
+  const rawBody = typeof rec['HttpPostBody'] === 'string' ? rec['HttpPostBody'] : ''
+  const trimmed = rawBody.replace(/\r\n/g, '\n').trim()
+  if (!trimmed) return null
+  try {
+    const parsed = JSON.parse(trimmed) as { text?: unknown }
+    if (typeof parsed?.text === 'string') return parsed.text.replace(/\r\n/g, '\n').trim()
+  } catch {
+    /* plain-text template body */
+  }
+  return trimmed
+}
+
+function isCoolingRelatedStep(value: unknown): boolean {
+  if (isCoolCameraInstruction(value)) return true
+  const text = sessionProgressHttpText(value)
+  return text != null && COOLING_PROGRESS_TEXTS.has(text)
+}
+
+/** Drop CoolCamera + Cooling Camera / Camera Cooled progress posts for No Cooling. */
+function removeCoolingSteps(node: unknown): void {
   const walk = (value: unknown): void => {
     if (!value || typeof value !== 'object') return
     if (Array.isArray(value)) {
       for (let i = value.length - 1; i >= 0; i -= 1) {
-        if (isCoolCameraInstruction(value[i])) value.splice(i, 1)
+        if (isCoolingRelatedStep(value[i])) value.splice(i, 1)
         else walk(value[i])
       }
       return
@@ -752,7 +779,7 @@ function removeCoolCameraInstructions(node: unknown): void {
       const values = (items as Record<string, unknown>)['$values']
       if (Array.isArray(values)) {
         for (let i = values.length - 1; i >= 0; i -= 1) {
-          if (isCoolCameraInstruction(values[i])) values.splice(i, 1)
+          if (isCoolingRelatedStep(values[i])) values.splice(i, 1)
           else walk(values[i])
         }
       }

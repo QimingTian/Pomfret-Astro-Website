@@ -56,6 +56,10 @@ export async function reorderSessionPriority(orderedIds: string[]): Promise<{ ok
   const assigned = reassignedCreatedAts(orderedIds, currentById)
   if ('error' in assigned) return assigned
 
+  // Same order as current FIFO → do not rewrite, emit, or reconcile.
+  const unchanged = assigned.every((row) => currentById.get(row.id) === row.createdAt)
+  if (unchanged) return { ok: true }
+
   const queueIds = new Set(queue.map((r) => r.id))
   const projectIds = new Set(projects.map((p) => p.id))
   const boardIds = new Set(board.map((e) => e.id))

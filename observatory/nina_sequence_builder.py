@@ -417,10 +417,44 @@ def _apply_cooling(node: Any, temp_c: float) -> None:
         _apply_cooling(child, temp_c)
 
 
+_COOLING_PROGRESS_TEXTS = frozenset({"Cooling Camera", "Camera Cooled"})
+
+
+def _session_progress_http_text(node: Any) -> Optional[str]:
+    if not isinstance(node, dict):
+        return None
+    t = node.get(TYPE_KEY)
+    if not isinstance(t, str) or "HTTP.HttpClient" not in t:
+        return None
+    uri = node.get("HttpUri")
+    if not isinstance(uri, str) or "/api/imaging/session-progress" not in uri:
+        return None
+    raw = node.get("HttpPostBody")
+    if not isinstance(raw, str):
+        return None
+    trimmed = raw.replace("\r\n", "\n").strip()
+    if not trimmed:
+        return None
+    try:
+        parsed = json.loads(trimmed)
+    except json.JSONDecodeError:
+        return trimmed
+    if isinstance(parsed, dict) and isinstance(parsed.get("text"), str):
+        return parsed["text"].replace("\r\n", "\n").strip()
+    return trimmed
+
+
+def _is_cooling_related_step(node: Any) -> bool:
+    if _is_cool_camera(node):
+        return True
+    text = _session_progress_http_text(node)
+    return text in _COOLING_PROGRESS_TEXTS
+
+
 def _remove_cool_camera(node: Any) -> None:
-    """Strip CoolCamera instructions when the member chose No Cooling."""
+    """Strip CoolCamera + Cooling Camera / Camera Cooled progress posts for No Cooling."""
     if isinstance(node, list):
-        keep = [item for item in node if not _is_cool_camera(item)]
+        keep = [item for item in node if not _is_cooling_related_step(item)]
         node[:] = keep
         for item in node:
             _remove_cool_camera(item)
@@ -431,7 +465,7 @@ def _remove_cool_camera(node: Any) -> None:
     if isinstance(items, dict):
         values = items.get("$values")
         if isinstance(values, list):
-            items["$values"] = [item for item in values if not _is_cool_camera(item)]
+            items["$values"] = [item for item in values if not _is_cooling_related_step(item)]
             for item in items["$values"]:
                 _remove_cool_camera(item)
     for key, child in list(node.items()):

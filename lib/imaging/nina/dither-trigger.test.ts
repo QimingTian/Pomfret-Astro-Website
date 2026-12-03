@@ -30,17 +30,41 @@ const cases: Array<{ name: string; params: Partial<NinaSequenceParams> }> = [
   { name: 'variable star', params: { templateKind: 'variable_star' } },
 ]
 
-test('No Cooling removes CoolCamera from the sequence', () => {
+test('No Cooling removes CoolCamera and cooling progress HTTP posts', () => {
   const withCooling = JSON.parse(buildNinaSequenceJson({ ...base, cameraCoolingTempC: -10 }))
   const noCooling = JSON.parse(buildNinaSequenceJson({ ...base, cameraCoolingTempC: null }))
-  const findCool = (node: any): boolean => {
+  const findCoolCamera = (node: any): boolean => {
     if (!node || typeof node !== 'object') return false
-    if (Array.isArray(node)) return node.some(findCool)
+    if (Array.isArray(node)) return node.some(findCoolCamera)
     if (typeof node.$type === 'string' && node.$type.includes('CoolCamera')) return true
-    return Object.values(node).some(findCool)
+    return Object.values(node).some(findCoolCamera)
   }
-  assert.equal(findCool(withCooling), true)
-  assert.equal(findCool(noCooling), false)
+  const collectProgressTexts = (node: any, out: string[] = []): string[] => {
+    if (!node || typeof node !== 'object') return out
+    if (Array.isArray(node)) {
+      node.forEach((child) => collectProgressTexts(child, out))
+      return out
+    }
+    if (typeof node.$type === 'string' && node.$type.includes('HTTP.HttpClient')) {
+      const body = typeof node.HttpPostBody === 'string' ? node.HttpPostBody : ''
+      try {
+        const parsed = JSON.parse(body)
+        if (typeof parsed?.text === 'string') out.push(parsed.text.trim())
+      } catch {
+        if (body.trim()) out.push(body.replace(/\r\n/g, '\n').trim())
+      }
+    }
+    Object.values(node).forEach((child) => collectProgressTexts(child, out))
+    return out
+  }
+  assert.equal(findCoolCamera(withCooling), true)
+  assert.equal(findCoolCamera(noCooling), false)
+  const cooledTexts = collectProgressTexts(withCooling)
+  const plainTexts = collectProgressTexts(noCooling)
+  assert.ok(cooledTexts.includes('Cooling Camera'))
+  assert.ok(cooledTexts.includes('Camera Cooled'))
+  assert.equal(plainTexts.includes('Cooling Camera'), false)
+  assert.equal(plainTexts.includes('Camera Cooled'), false)
 })
 
 for (const { name, params } of cases) {

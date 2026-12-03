@@ -36,12 +36,8 @@ type ViewerSource = {
   siteKey: string
   position?: ViewerPosition
   layers?: Record<LayerKey, boolean>
-  /** When false, engine skips Sharpless GeoJSON until parent enables after old WASM dies. */
+  /** false while warming during survey swap — Sharpless GeoJSON loads only after old WASM dies. */
   catalogLabels?: boolean
-  /** Survey remount: skip heavy SSO catalogs to leave WASM heap for HiPS tiles. */
-  lite?: boolean
-  /** After visual-ready, restore this FOV (bootstrap used a wider FOV for safe tile load). */
-  restoreFovDeg?: number
 }
 
 type WeatherPrediction = {
@@ -264,7 +260,6 @@ export default function PlanPage() {
   const viewerSlotRefs = useRef<[HTMLIFrameElement | null, HTMLIFrameElement | null]>([null, null])
   const viewerEpochRef = useRef(0)
   const restoreLayersRef = useRef<Record<LayerKey, boolean> | null>(null)
-  const restoreFovDegRef = useRef<number | null>(null)
   const [layers, setLayers] = useState<Record<LayerKey, boolean>>({
     landscapes: true,
     atmosphere: false,
@@ -306,13 +301,11 @@ export default function PlanPage() {
           params.set(`layer_${layer}`, viewerSource.layers[layer] ? '1' : '0')
         }
       }
-      /* Dual-engine survey swap + FOV≤55 Sharpless labels OOB the WASM heap. */
+      /* Warming iframe skips Sharpless until the old engine is torn down. */
       if (viewerSource.catalogLabels === false) {
         params.set('labels', '0')
       }
-      if (viewerSource.lite) params.set('lite', '1')
-      /* Bust CDN/browser cache so survey-swap engine fixes are actually loaded. */
-      params.set('eng', '20260302c')
+      params.set('eng', '20260302d')
       return `/stellarium/engine.html?${params.toString()}`
     },
     [site.weatherLat, site.weatherLon, site.elevationMeters, currentSiteKey],
@@ -346,10 +339,6 @@ export default function PlanPage() {
         setHasViewerInitialized(true)
         setViewerReady(true)
       }
-      if (d.type === 'survey-swapped' && d.epoch === viewerEpochRef.current) {
-        setSurveySwapPending(false)
-        setStelReady(true)
-      }
       if (d.type === 'visual-ready' && d.epoch === viewerEpochRef.current && pendingViewerSlotRef.current !== null) {
         const slot = pendingViewerSlotRef.current
         const nextFrame = viewerSlotRefs.current[slot]
@@ -362,22 +351,23 @@ export default function PlanPage() {
         setStelReady(true)
         setHasViewerInitialized(true)
         setViewerReady(true)
-        const restoreFovDeg = restoreFovDegRef.current
-        restoreFovDegRef.current = null
-        try {
-          if (typeof restoreFovDeg === 'number' && Number.isFinite(restoreFovDeg)) {
+        /* Same as original: drop old iframe after crossfade, then load Sharpless. */
+        window.setTimeout(() => {
+          if (activeViewerSlotRef.current !== slot || pendingViewerSlotRef.current !== null) return
+          setViewerSources((prev) => {
+            const next: [ViewerSource | null, ViewerSource | null] = [...prev]
+            next[1 - slot] = null
+            return next
+          })
+          try {
             nextFrame.contentWindow?.postMessage(
-              { source: 'pomfret-atlas', type: 'set-fov', fovDeg: restoreFovDeg },
+              { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
               '*',
             )
+          } catch {
+            /* ignore */
           }
-          nextFrame.contentWindow?.postMessage(
-            { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
-            '*',
-          )
-        } catch {
-          /* ignore */
-        }
+        }, 350)
       }
       if (d.type === 'selection-info') {
         const p = d.payload as SelectionInfoPayload | null | undefined
@@ -1091,39 +1081,13 @@ export default function PlanPage() {
     const core = getStel()?.core
     if (!core) return
     const observer = core.observer
-    const fovDeg = typeof core.fov === 'number' ? (core.fov * 180) / Math.PI : NaN
-    const frame = iframeRef.current
-    const setSurvey = (
-      frame?.contentWindow as (Window & { pomfretSetSurvey?: (name: string) => boolean }) | null
-    )?.pomfretSetSurvey
-
-    /* Prefer in-place DSS swap with temporary wide FOV (avoids remount OOB at zoom). */
-    if (typeof setSurvey === 'function') {
-      setSurveySwapPending(true)
-      const ok = setSurvey(survey)
-      if (ok) {
-        setSurveyMode(survey)
-        if (trackingSourceRef.current === 'engine-lock') trackingSourceRef.current = 'continuous'
-        window.setTimeout(() => {
-          setSurveySwapPending((pending) => {
-            if (pending) setStelReady(true)
-            return false
-          })
-        }, 3500)
-        return
-      }
-      setSurveySwapPending(false)
-    }
-
     const utcMs = observer?.utc == null ? NaN : (observer.utc - 40587) * 86400000
-    const rawFovDeg = Number.isFinite(fovDeg) ? fovDeg : 90
-    const bootstrapFovDeg = Math.max(rawFovDeg, 45)
     const position = observer && Number.isFinite(observer.yaw) && Number.isFinite(observer.pitch) &&
       Number.isFinite(core.fov) && Number.isFinite(utcMs) && Math.abs(utcMs) < 8640000000000000
       ? {
           azDeg: observer.yaw! * 180 / Math.PI,
           altDeg: observer.pitch! * 180 / Math.PI,
-          fovDeg: bootstrapFovDeg,
+          fovDeg: core.fov! * 180 / Math.PI,
           dateIso: new Date(utcMs).toISOString(),
         }
       : undefined
@@ -1131,29 +1095,26 @@ export default function PlanPage() {
     viewerEpochRef.current = epoch
     const nextLayers = { ...layers }
     restoreLayersRef.current = nextLayers
-    restoreFovDegRef.current = bootstrapFovDeg > rawFovDeg + 0.05 ? rawFovDeg : null
     if (trackingSourceRef.current === 'engine-lock') trackingSourceRef.current = 'continuous'
     setSelectionInfo(null)
-    const prevSlot = activeViewerSlotRef.current
-    const nextSlot = 1 - prevSlot
+    const nextSlot = 1 - activeViewerSlotRef.current
     pendingViewerSlotRef.current = nextSlot
     setSurveySwapPending(true)
     setStelReady(false)
 
-    /* Fallback remount: lite + bootstrap FOV so first tiles stay low-order. */
-    const oldFrame = viewerSlotRefs.current[prevSlot] ?? iframeRef.current
+    /* Drop Sharpless on the live engine so dual-iframe warm-up matches pre-labels memory. */
     try {
-      const shutdown = (oldFrame?.contentWindow as (Window & { pomfretShutdownEngine?: () => void }) | null)
-        ?.pomfretShutdownEngine
-      shutdown?.()
+      iframeRef.current?.contentWindow?.postMessage(
+        { source: 'pomfret-atlas', type: 'disable-catalog-labels' },
+        '*',
+      )
     } catch {
       /* ignore */
     }
-    iframeRef.current = null
-    activeViewerSlotRef.current = nextSlot
-    setActiveViewerSlot(nextSlot)
-    setViewerSources(() => {
-      const next: [ViewerSource | null, ViewerSource | null] = [null, null]
+
+    /* Original dual-iframe swap: keep old visible, warm new beside it, then tear old down. */
+    setViewerSources((prev) => {
+      const next: [ViewerSource | null, ViewerSource | null] = [...prev]
       next[nextSlot] = {
         survey,
         epoch,
@@ -1161,8 +1122,6 @@ export default function PlanPage() {
         position,
         layers: nextLayers,
         catalogLabels: false,
-        lite: true,
-        restoreFovDeg: restoreFovDegRef.current ?? undefined,
       }
       return next
     })

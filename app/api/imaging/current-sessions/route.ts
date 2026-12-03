@@ -210,6 +210,7 @@ export async function GET(request: NextRequest) {
             startMs,
             raHours: sky.raHours,
             ditherEnabled: p.ditherEnabled,
+            cameraCoolingTempC: p.cameraCoolingTempC,
           })
         })(),
       })),

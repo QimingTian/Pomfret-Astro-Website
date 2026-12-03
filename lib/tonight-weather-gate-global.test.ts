@@ -4,8 +4,10 @@ import {
   deliveryWeatherBlockReason,
   evaluateGlobalTonightWeatherPermitted,
   findNightwideSeverePrecipitationHour,
+  findNightwideSevereSnowfallHour,
   getTonightWeatherPermittedIntervalsFromSamples,
   isHourWeatherPermitted,
+  NIGHTWIDE_SEVERE_SNOWFALL_CM,
   sessionWindowHourlyPrecipOk,
   weatherNotPermittedReasons,
   weatherCoverageOk,
@@ -182,6 +184,51 @@ test('precipitation buffer shortens the scheduling end without hard-blocking the
   assert.equal(result.precipitationHourStartMs, (sunsetSec + 7200) * 1000)
 })
 
+test('light snowfall applies the same two-hour finish buffer without hard-blocking', async () => {
+  const sunsetSec = 1_800_000
+  const result = await getTonightWeatherPermittedIntervalsFromSamples(
+    [
+      hour(sunsetSec, 5),
+      hour(sunsetSec + 3600, 5),
+      hour(sunsetSec + 7200, 5),
+      hour(sunsetSec + 10_800, 5),
+      { ...hour(sunsetSec + 14_400, 5), snowfallCm: 0.3 },
+    ],
+    sunsetSec,
+    sunsetSec + 18_000,
+    'UTC',
+    0
+  )
+  assert.equal(result.globalHardBlocked, false)
+  assert.equal(result.severeSnowfallHourStartMs, undefined)
+  assert.equal(result.precipitationHourStartMs, (sunsetSec + 14_400) * 1000)
+  assert.equal(result.schedulingEndMs, (sunsetSec + 7200) * 1000)
+  assert.equal(result.permittedIntervals.length, 2)
+})
+
+test(`snowfall at least ${NIGHTWIDE_SEVERE_SNOWFALL_CM} cm/h anywhere from sunset to sunrise blocks the entire night`, async () => {
+  const sunsetSec = 1_800_000
+  const samples = [
+    { ...hour(sunsetSec - 3600, 5), snowfallCm: 5 }, // before sunset
+    { ...hour(sunsetSec, 5), snowfallCm: NIGHTWIDE_SEVERE_SNOWFALL_CM },
+    hour(sunsetSec + 3600, 5),
+    hour(sunsetSec + 7200, 5),
+    hour(sunsetSec + 10_800, 5),
+  ]
+  const result = await getTonightWeatherPermittedIntervalsFromSamples(
+    samples, sunsetSec, sunsetSec + 14_400, 'UTC', 0,
+    { startMs: (sunsetSec + 3600) * 1000, endMs: (sunsetSec + 14_400) * 1000 }
+  )
+  assert.equal(result.globalHardBlocked, true)
+  assert.equal(result.severeSnowfallHourStartMs, sunsetSec * 1000)
+  assert.equal(result.severeSnowfallCm, NIGHTWIDE_SEVERE_SNOWFALL_CM)
+  assert.match(result.globalHardBlockReason ?? '', /snowfall.*Entire night blocked/)
+  assert.equal(
+    findNightwideSevereSnowfallHour(samples, sunsetSec, sunsetSec + 14_400)?.snowfallCm,
+    NIGHTWIDE_SEVERE_SNOWFALL_CM
+  )
+})
+
 test('weather beyond a site nautical dawn cannot block the site imaging night', async () => {
   const sunsetSec = 1_800_000
   const samples = [
@@ -317,6 +364,37 @@ test('session window blocks when overlapping hour has snowfall', async () => {
     const blocked = await sessionWindowHourlyPrecipOk(nowSec * 1000, (nowSec + 3600) * 1000)
     assert.equal(blocked.ok, false)
     if (!blocked.ok) assert.match(blocked.reason, /snowfall/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('admin force-run catches severe snowfall outside its session window', async () => {
+  const nowSec = Math.floor(Date.now() / 3600_000) * 3600
+  const sunsetSec = nowSec - 3600
+  const sunriseSec = nowSec + 8 * 3600
+  const originalFetch = globalThis.fetch
+  let severeSnowCm = 1.2
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    daily: {
+      sunset: [sunsetSec, sunriseSec + 10 * 3600],
+      sunrise: [sunsetSec - 10 * 3600, sunriseSec, sunriseSec + 24 * 3600],
+    },
+    hourly: {
+      time: [nowSec, nowSec + 3600, nowSec + 5 * 3600],
+      precipitation_probability: [0, 0, 0],
+      snowfall: [0, 0, severeSnowCm],
+    },
+  }))
+  try {
+    const startMs = nowSec * 1000
+    const endMs = (nowSec + 3600) * 1000
+    const blocked = await sessionWindowHourlyPrecipOk(startMs, endMs)
+    assert.equal(blocked.ok, false)
+    if (!blocked.ok) assert.match(blocked.reason, /snowfall.*Entire night blocked/)
+    severeSnowCm = 0.4
+    const permitted = await sessionWindowHourlyPrecipOk(startMs, endMs)
+    assert.deepEqual(permitted, { ok: true })
   } finally {
     globalThis.fetch = originalFetch
   }

@@ -326,6 +326,12 @@ export default function RemotePage() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (!submitSuccess) return
+    const timer = window.setTimeout(() => setSubmitSuccess(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [submitSuccess])
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null)
   const [verifySending, setVerifySending] = useState(false)
   const [status, setStatus] = useState<ObservatoryStatus>('loading')
@@ -593,6 +599,13 @@ export default function RemotePage() {
   const [catalogLookupLoading, setCatalogLookupLoading] = useState(false)
   const [catalogLookupError, setCatalogLookupError] = useState<string | null>(null)
   const [catalogLookupResult, setCatalogLookupResult] = useState<ResolvedCatalogObject | null>(null)
+
+  useEffect(() => {
+    if (!catalogLookupResult) return
+    const timer = window.setTimeout(() => setCatalogLookupResult(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [catalogLookupResult])
+
   const [sessionType, setSessionType] = useState<ImagingSessionTypeUi>('dso')
   const [projectModeTri, setProjectModeTri] = useState<ProjectModeTri>('off')
   const [mosaicDraft, setMosaicDraft] = useState<MosaicDraft | null>(null)
@@ -609,6 +622,15 @@ export default function RemotePage() {
   const [variableStarPreviewStar, setVariableStarPreviewStar] = useState<VariableStarChartStar | null>(null)
   const [variableStarLastFoundName, setVariableStarLastFoundName] = useState<string | null>(null)
   const [variableStarLastFoundSource, setVariableStarLastFoundSource] = useState<VariableStarLookupSource | null>(null)
+
+  useEffect(() => {
+    if (!variableStarLastFoundName) return
+    const timer = window.setTimeout(() => {
+      setVariableStarLastFoundName(null)
+      setVariableStarLastFoundSource(null)
+    }, 5000)
+    return () => window.clearTimeout(timer)
+  }, [variableStarLastFoundName])
   const [variableStarSimbadSearching, setVariableStarSimbadSearching] = useState(false)
   const [variableStarListSelection, setVariableStarListSelection] = useState('')
   const [variableStarFilterSelection, setVariableStarFilterSelection] = useState<VariableStarFilterUi[]>([])

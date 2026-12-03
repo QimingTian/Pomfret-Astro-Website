@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { reassignedCreatedAts } from '@/lib/imaging/queue/reorder-priority'
+import {
+  reassignedCreatedAts,
+  validateReorderAgainstStatuses,
+} from '@/lib/imaging/queue/reorder-priority'
 
 test('reassignedCreatedAts maps new order onto sorted original timestamps', () => {
   const current = new Map([
@@ -32,4 +35,54 @@ test('same FIFO order keeps identical createdAt mapping (no-op candidate)', () =
   const next = reassignedCreatedAts(['b', 'c', 'a'], current)
   assert.ok(!('error' in next))
   assert.ok(next.every((row) => current.get(row.id) === row.createdAt))
+})
+
+test('validateReorder allows swapping waiting rows after completed/in-progress prefix', () => {
+  const status = new Map([
+    ['c1', 'completed'],
+    ['c2', 'completed'],
+    ['ip', 'in_progress'],
+    ['p4', 'pending'],
+    ['p5', 'pending'],
+  ])
+  const prev = ['c1', 'c2', 'ip', 'p4', 'p5']
+  assert.equal(
+    validateReorderAgainstStatuses(prev, ['c1', 'c2', 'ip', 'p5', 'p4'], status).ok,
+    true
+  )
+})
+
+test('validateReorder rejects moving pending ahead of in-progress', () => {
+  const status = new Map([
+    ['c1', 'completed'],
+    ['ip', 'in_progress'],
+    ['p4', 'pending'],
+    ['p5', 'pending'],
+  ])
+  const prev = ['c1', 'ip', 'p4', 'p5']
+  const next = validateReorderAgainstStatuses(prev, ['c1', 'p5', 'ip', 'p4'], status)
+  assert.ok('error' in next)
+})
+
+test('validateReorder allows moving in-progress project behind waiting rows', () => {
+  const status = new Map([
+    ['c1', 'completed'],
+    ['ip', 'in_progress'],
+    ['p4', 'pending'],
+    ['p5', 'pending'],
+  ])
+  const prev = ['c1', 'ip', 'p4', 'p5']
+  assert.equal(
+    validateReorderAgainstStatuses(prev, ['c1', 'p4', 'p5', 'ip'], status).ok,
+    true
+  )
+})
+
+test('validateReorder rejects moving completed rows', () => {
+  const status = new Map([
+    ['c1', 'completed'],
+    ['p2', 'pending'],
+  ])
+  const next = validateReorderAgainstStatuses(['c1', 'p2'], ['p2', 'c1'], status)
+  assert.ok('error' in next)
 })

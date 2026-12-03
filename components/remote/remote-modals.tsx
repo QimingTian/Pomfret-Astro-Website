@@ -213,7 +213,71 @@ export function RemoteModals({
   }, [nightPickerProjectId, nightPickerPurpose])
   return (
     <>
-      {nightPickerProjectId && (
+      {nightPickerProjectId && nightPickerPurpose === 'download' && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-labelledby="night-picker-title"
+            className="w-full max-w-md rounded-xl bg-[#09090a] border border-gray-700 p-6 space-y-4"
+          >
+            <h2 id="night-picker-title" className="text-lg font-semibold text-white">
+              Select session to download
+            </h2>
+            {(() => {
+              const projectItem = queueItems.find((x) => x.id === nightPickerProjectId)
+              const projectOwned = projectItem ? sessionOwnedByMe(projectItem) : false
+              const pickerNights = (projectItem?.nights ?? []).filter(
+                (n) =>
+                  (n.status === 'completed' || n.status === 'failed') && n.hasDownload === true
+              )
+              if (pickerNights.length === 0) {
+                return <p className="text-sm text-gray-400 py-2">No session with a download yet.</p>
+              }
+              return (
+                <ul className="space-y-2 max-h-64 overflow-y-auto">
+                  {pickerNights.map((night) => (
+                    <li key={night.id}>
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-gray-600 px-3 py-2">
+                        <div className="min-w-0 text-sm text-white">
+                          <span className="font-medium">{nightDisplayLabel(night)}</span>
+                          <span className="text-gray-400"> · {night.nightKey}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const projectId = nightPickerProjectId
+                            const password = projectId ? sessionPasswords[projectId] ?? '' : ''
+                            if (!password && !isAdmin && !projectOwned) return
+                            const err = await downloadSessionFile(night.id, password)
+                            if (err) setDeleteError(err)
+                          }}
+                          className={`shrink-0 ${glassPillXs}`}
+                        >
+                          Download
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )
+            })()}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNightPickerProjectId(null)
+                  setNightPickerPurpose(null)
+                }}
+                className={glassPillMuted}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {nightPickerProjectId && nightPickerPurpose === 'progress' && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           onClick={() => {
@@ -232,34 +296,22 @@ export function RemoteModals({
               const projectOwned = projectItem ? sessionOwnedByMe(projectItem) : false
               const projectFilterProgress = projectItem?.projectFilterProgress ?? []
               const showProjectProgress =
-                nightPickerPurpose === 'progress' &&
-                projectItem?.projectMode === true &&
-                projectFilterProgress.length > 0
-              const pickerNights = (projectItem?.nights ?? []).filter((n) => {
-                if (nightPickerPurpose === 'download') {
-                  return (
-                    (n.status === 'completed' || n.status === 'failed') && n.hasDownload === true
-                  )
-                }
-                return (
+                projectItem?.projectMode === true && projectFilterProgress.length > 0
+              const pickerNights = (projectItem?.nights ?? []).filter(
+                (n) =>
                   n.status === 'scheduled' ||
                   n.status === 'in_progress' ||
                   n.status === 'completed' ||
                   n.status === 'failed' ||
                   n.status === 'on_hold'
-                )
-              })
+              )
               if (pickerNights.length === 0 && !showProjectProgress) {
                 return (
                   <div className="flex min-h-0 flex-1 flex-col px-5 py-4">
                     <h2 id="night-picker-title" className="shrink-0 text-lg font-semibold text-white">
-                      {nightPickerPurpose === 'download' ? 'Select session to download' : 'Select session'}
+                      Select session
                     </h2>
-                    <p className="mt-3 text-sm text-gray-400">
-                      {nightPickerPurpose === 'download'
-                        ? 'No session with a download yet.'
-                        : 'No Session Scheduled'}
-                    </p>
+                    <p className="mt-3 text-sm text-gray-400">No Session Scheduled</p>
                   </div>
                 )
               }
@@ -267,7 +319,7 @@ export function RemoteModals({
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center px-4 sm:px-6">
                   <div className="flex min-h-0 w-full max-w-sm flex-1 flex-col">
                     <h2 id="night-picker-title" className="shrink-0 text-lg font-semibold text-white">
-                      {nightPickerPurpose === 'download' ? 'Select session to download' : 'Select session'}
+                      Select session
                     </h2>
                     <div className="mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
                       {pickerNights.length === 0 ? (
@@ -276,66 +328,44 @@ export function RemoteModals({
                         <ul className="space-y-2">
                           {pickerNights.map((night) => (
                             <li key={night.id} className="min-w-0">
-                              {nightPickerPurpose === 'download' ? (
-                                <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-gray-600 px-3 py-2">
-                                  <div className="min-w-0 truncate text-sm text-white">
-                                    <span className="font-medium">{nightDisplayLabel(night)}</span>
-                                    <span className="text-gray-400"> · {night.nightKey}</span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      const projectId = nightPickerProjectId
-                                      const password = projectId ? sessionPasswords[projectId] ?? '' : ''
-                                      if (!password && !isAdmin && !projectOwned) return
-                                      const err = await downloadSessionFile(night.id, password)
-                                      if (err) setDeleteError(err)
-                                    }}
-                                    className={`shrink-0 ${glassPillXs}`}
-                                  >
-                                    Download
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const projectId = nightPickerProjectId
-                                    const password = projectId ? sessionPasswords[projectId] ?? '' : ''
-                                    setNightPickerProjectId(null)
-                                    setNightPickerPurpose(null)
-                                    if (!password && !isAdmin && !projectOwned) {
-                                      setAuthModalSessionId(projectId)
-                                      setAuthModalAction('project_progress')
-                                      setAuthError('Session password required.')
-                                      return
-                                    }
-                                    if (password) {
-                                      setSessionPasswords((prev) => ({
-                                        ...prev,
-                                        [night.id]: password,
-                                        ...(projectId ? { [projectId]: password } : {}),
-                                      }))
-                                      rememberSessionPassword(night.id, password)
-                                      if (projectId) rememberSessionPassword(projectId, password)
-                                    }
-                                    onOpenProgress(night.id)
-                                  }}
-                                  className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-gray-600 px-3 py-2 text-left text-sm text-white hover:bg-[#151616]"
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const projectId = nightPickerProjectId
+                                  const password = projectId ? sessionPasswords[projectId] ?? '' : ''
+                                  setNightPickerProjectId(null)
+                                  setNightPickerPurpose(null)
+                                  if (!password && !isAdmin && !projectOwned) {
+                                    setAuthModalSessionId(projectId)
+                                    setAuthModalAction('project_progress')
+                                    setAuthError('Session password required.')
+                                    return
+                                  }
+                                  if (password) {
+                                    setSessionPasswords((prev) => ({
+                                      ...prev,
+                                      [night.id]: password,
+                                      ...(projectId ? { [projectId]: password } : {}),
+                                    }))
+                                    rememberSessionPassword(night.id, password)
+                                    if (projectId) rememberSessionPassword(projectId, password)
+                                  }
+                                  onOpenProgress(night.id)
+                                }}
+                                className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-gray-600 px-3 py-2 text-left text-sm text-white hover:bg-[#151616]"
+                              >
+                                <span className="min-w-0 flex-1 truncate">
+                                  <span className="font-medium">{nightDisplayLabel(night)}</span>
+                                  <span className="text-gray-400"> · {night.nightKey}</span>
+                                </span>
+                                <span
+                                  className={`shrink-0 text-xs font-semibold uppercase ${queueStatusBadgeClass(
+                                    night.status === 'in_progress' ? 'in_progress' : night.status
+                                  )}`}
                                 >
-                                  <span className="min-w-0 flex-1 truncate">
-                                    <span className="font-medium">{nightDisplayLabel(night)}</span>
-                                    <span className="text-gray-400"> · {night.nightKey}</span>
-                                  </span>
-                                  <span
-                                    className={`shrink-0 text-xs font-semibold uppercase ${queueStatusBadgeClass(
-                                      night.status === 'in_progress' ? 'in_progress' : night.status
-                                    )}`}
-                                  >
-                                    {queueStatusLabel(night.status)}
-                                  </span>
-                                </button>
-                              )}
+                                  {queueStatusLabel(night.status)}
+                                </span>
+                              </button>
                             </li>
                           ))}
                         </ul>
@@ -436,8 +466,8 @@ export function RemoteModals({
               >
                 Back
               </button>
-              {nightPickerPurpose === 'progress' && activeProjectProgress.length > 0 && (
-                editingProjectProgress ? (
+              {activeProjectProgress.length > 0 &&
+                (editingProjectProgress ? (
                   <button
                     type="button"
                     disabled={
@@ -471,8 +501,7 @@ export function RemoteModals({
                   >
                     Edit
                   </button>
-                )
-              )}
+                ))}
             </div>
           </div>
         </div>

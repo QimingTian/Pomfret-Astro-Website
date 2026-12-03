@@ -7,8 +7,11 @@ const KMH_TO_MS = 1 / 3.6
 export const TONIGHT_WEATHER_MAX_CLOUD_PERCENT = 10
 export const TONIGHT_WEATHER_MAX_PRECIP_PROBABILITY = 10
 export const NIGHTWIDE_PRECIPITATION_BLOCK_PROBABILITY = 80
+/** Open-Meteo hourly snowfall (cm). At/above this → nightwide global hard block. */
+export const NIGHTWIDE_SEVERE_SNOWFALL_CM = 1
 export const MIN_SESSION_WEATHER_COVERAGE_FRACTION = 0.9
 export const TONIGHT_WEATHER_MAX_WIND_MS = 10
+/** Finish buffer before precip ≥10% or any snowfall > 0. */
 export const FORECAST_PRECIPITATION_FINISH_BUFFER_MS = 2 * 60 * 60 * 1000
 
 export type WeatherNotPermittedReason = 'cloud' | 'rain' | 'wind' | 'snow'
@@ -38,6 +41,34 @@ export function findNightwideSeverePrecipitationHour<T extends PrecipitationFore
     .filter((h) => h.hourStartSec < sunriseSec && h.hourStartSec + 3600 > sunsetSec)
     .sort((a, b) => a.hourStartSec - b.hourStartSec)
     .find((h) => Number.isFinite(h.precipProbability) && h.precipProbability >= NIGHTWIDE_PRECIPITATION_BLOCK_PROBABILITY)
+}
+
+export type SnowfallForecastHour = Pick<HourlyForecastSample, 'hourStartSec' | 'snowfallCm'>
+
+/** Severe snowfall (cm/h) anywhere in the civil sunset-to-sunrise night vetoes the entire night. */
+export function findNightwideSevereSnowfallHour<T extends SnowfallForecastHour>(
+  samples: T[],
+  sunsetSec: number,
+  sunriseSec: number
+): T | undefined {
+  if (!Number.isFinite(sunsetSec) || !Number.isFinite(sunriseSec) || sunriseSec <= sunsetSec) return undefined
+  return [...samples]
+    .filter((h) => h.hourStartSec < sunriseSec && h.hourStartSec + 3600 > sunsetSec)
+    .sort((a, b) => a.hourStartSec - b.hourStartSec)
+    .find((h) => Number.isFinite(h.snowfallCm) && h.snowfallCm >= NIGHTWIDE_SEVERE_SNOWFALL_CM)
+}
+
+/** True when this hour should start the 2h finish buffer (rain ≥10% or any snowfall). */
+export function isFinishBufferHazardHour(
+  sample: Pick<HourWeatherSample, 'precipProbability' | 'snowfallCm'>
+): boolean {
+  if (!Number.isFinite(sample.precipProbability) || sample.precipProbability >= TONIGHT_WEATHER_MAX_PRECIP_PROBABILITY) {
+    return true
+  }
+  if (!Number.isFinite(sample.snowfallCm) || sample.snowfallCm > 0) {
+    return true
+  }
+  return false
 }
 
 export function weatherNotPermittedReasons(sample: HourWeatherSample): WeatherNotPermittedReason[] {
@@ -89,13 +120,14 @@ export function evaluateGlobalTonightWeatherPermitted(input: {
     return beforeGate || !hourFullyEnded
   }
 
-  const firstPrecip = gateHours.find((h) =>
-    countsToward(h.hourStartSec) &&
-    (!Number.isFinite(h.precipProbability) || h.precipProbability >= TONIGHT_WEATHER_MAX_PRECIP_PROBABILITY)
+  const firstBufferHazard = gateHours.find(
+    (h) => countsToward(h.hourStartSec) && isFinishBufferHazardHour(h)
   )
   const cutoffSec = Math.min(
     gateEndSec,
-    firstPrecip == null ? gateEndSec : firstPrecip.hourStartSec - FORECAST_PRECIPITATION_FINISH_BUFFER_MS / 1000
+    firstBufferHazard == null
+      ? gateEndSec
+      : firstBufferHazard.hourStartSec - FORECAST_PRECIPITATION_FINISH_BUFFER_MS / 1000
   )
   const windOver10HourCount = gateHours.filter((h) =>
     countsToward(h.hourStartSec) && h.hourStartSec < cutoffSec &&
@@ -139,9 +171,12 @@ export type TonightWeatherIntervalsResult = {
   nightEndMs?: number
   /** Latest permitted session finish, including all estimated sequence overhead. */
   schedulingEndMs?: number
+  /** First hour that triggers the 2h finish buffer (precip ≥10% or any snowfall). */
   precipitationHourStartMs?: number
   severePrecipitationHourStartMs?: number
   severePrecipitationProbability?: number
+  severeSnowfallHourStartMs?: number
+  severeSnowfallCm?: number
   globalHardBlocked?: boolean
   globalHardBlockReason?: string
   reason?: string
@@ -160,7 +195,7 @@ export function deliveryWeatherBlockReason(
   }
   const endMs = startMs + durationSeconds * 1000
   if (endMs > (weather.schedulingEndMs ?? weather.nightEndMs ?? 0)) {
-    return 'Session cannot finish at least 2 hours before forecast precipitation or before nautical dawn.'
+    return 'Session cannot finish at least 2 hours before forecast precipitation/snowfall or before nautical dawn.'
   }
   if (!weatherCoverageOk(weather.permittedIntervals, startMs, endMs)) {
     const pct = Math.round(currentSchedulingCustomization().weatherCoverageFraction * 100)
@@ -216,10 +251,9 @@ export async function getTonightWeatherPermittedIntervalsFromSamples(
   const beforeNight = nowMs < nightStartMs
   const checkedHours = nightSamples.filter((h) => beforeNight || (h.hourStartSec + 3600) * 1000 > nowMs)
   const severePrecipitationHour = findNightwideSeverePrecipitationHour(samples, sunsetSec, sunriseSec)
-  const precipitationHour = checkedHours.find((h) =>
-    !Number.isFinite(h.precipProbability) || h.precipProbability >= TONIGHT_WEATHER_MAX_PRECIP_PROBABILITY
-  )
-  const precipitationHourStartMs = precipitationHour ? precipitationHour.hourStartSec * 1000 : undefined
+  const severeSnowfallHour = findNightwideSevereSnowfallHour(samples, sunsetSec, sunriseSec)
+  const bufferHazardHour = checkedHours.find(isFinishBufferHazardHour)
+  const precipitationHourStartMs = bufferHazardHour ? bufferHazardHour.hourStartSec * 1000 : undefined
   const schedulingEndMs = Math.min(
     nightEndMs,
     precipitationHourStartMs == null
@@ -237,7 +271,19 @@ export async function getTonightWeatherPermittedIntervalsFromSamples(
     h.hourStartSec * 1000 < schedulingEndMs && (h.hourStartSec + 3600) * 1000 > Math.max(nowMs, nightStartMs)
   )
   const highWindHours = usableHours.filter((h) => !Number.isFinite(h.windSpeedMs) || h.windSpeedMs > TONIGHT_WEATHER_MAX_WIND_MS).length
-  const globalHardBlocked = severePrecipitationHour != null || highWindHours > 3
+  const globalHardBlocked =
+    severePrecipitationHour != null || severeSnowfallHour != null || highWindHours > 3
+
+  let globalHardBlockReason = ''
+  if (globalHardBlocked) {
+    if (severePrecipitationHour) {
+      globalHardBlockReason = `Global weather trigger: precipitation probability ${severePrecipitationHour.precipProbability}% at ${localHourLabel(severePrecipitationHour.hourStartSec, timeZone)} is at least 80% during the sunset-to-sunrise night. Entire night blocked.`
+    } else if (severeSnowfallHour) {
+      globalHardBlockReason = `Global weather trigger: snowfall ${severeSnowfallHour.snowfallCm} cm at ${localHourLabel(severeSnowfallHour.hourStartSec, timeZone)} is at least ${NIGHTWIDE_SEVERE_SNOWFALL_CM} cm/h during the sunset-to-sunrise night. Entire night blocked.`
+    } else {
+      globalHardBlockReason = globalWeatherBlockReason(usableHours, timeZone, nowMs)
+    }
+  }
 
   return {
     status: 'ok',
@@ -248,19 +294,18 @@ export async function getTonightWeatherPermittedIntervalsFromSamples(
     precipitationHourStartMs,
     severePrecipitationHourStartMs: severePrecipitationHour == null ? undefined : severePrecipitationHour.hourStartSec * 1000,
     severePrecipitationProbability: severePrecipitationHour?.precipProbability,
+    severeSnowfallHourStartMs: severeSnowfallHour == null ? undefined : severeSnowfallHour.hourStartSec * 1000,
+    severeSnowfallCm: severeSnowfallHour?.snowfallCm,
     globalHardBlocked,
-    globalHardBlockReason: globalHardBlocked
-      ? severePrecipitationHour
-        ? `Global weather trigger: precipitation probability ${severePrecipitationHour.precipProbability}% at ${localHourLabel(severePrecipitationHour.hourStartSec, timeZone)} is at least 80% during the sunset-to-sunrise night. Entire night blocked.`
-        : globalWeatherBlockReason(usableHours, timeZone, nowMs)
-      : '',
+    globalHardBlockReason,
   }
 }
 
 /**
- * Rule: precipitation probability >=80% in any sunset-to-sunrise forecast hour blocks the night.
- * Otherwise keep a two-hour finish buffer before precipitation >=10%, and no more than three
- * usable high-wind hours. Sessions still place only into weather-permitted hours.
+ * Rule: precipitation ≥80% or snowfall ≥1 cm/h in any sunset-to-sunrise hour blocks the night.
+ * Otherwise keep a two-hour finish buffer before precipitation ≥10% or any snowfall > 0,
+ * and no more than three usable high-wind hours. Sessions still place only into
+ * weather-permitted hours.
  *
  * Forward-looking wind gate: before sunset, all forecast night hours count. After sunset,
  * hours that have fully ended do not count — a bad past hour cannot veto the rest of the night.
@@ -274,7 +319,7 @@ export async function evaluateTonightWeatherGate(): Promise<TonightWeatherGateRe
     status: intervals.globalHardBlocked ? 'not_permitted' : 'permitted',
     reason: intervals.globalHardBlocked
       ? intervals.globalHardBlockReason ?? 'Tonight blocked by global weather trigger.'
-      : 'Tonight is not blocked by severe precipitation or high-wind hours.',
+      : 'Tonight is not blocked by severe precipitation, severe snowfall, or high-wind hours.',
   }
 }
 
@@ -432,8 +477,13 @@ export async function sessionWindowHourlyPrecipOk(
     }
     const nightBounds = pickOpenMeteoImagingNightBounds(data.daily?.sunset ?? [], data.daily?.sunrise ?? [])
     if (!nightBounds) return { ok: false, reason: 'Sunset-to-sunrise forecast bounds unavailable.' }
+    const hourSamples = times.map((hourStartSec, i) => ({
+      hourStartSec,
+      precipProbability: Number(precip[i]),
+      snowfallCm: Number(snowfall[i]),
+    }))
     const severePrecipitationHour = findNightwideSeverePrecipitationHour(
-      times.map((hourStartSec, i) => ({ hourStartSec, precipProbability: Number(precip[i]) })),
+      hourSamples,
       nightBounds.sunsetSec,
       nightBounds.sunriseSec
     )
@@ -441,6 +491,17 @@ export async function sessionWindowHourlyPrecipOk(
       return {
         ok: false,
         reason: `Global weather trigger: precipitation probability ${severePrecipitationHour.precipProbability}% at ${localHourLabel(severePrecipitationHour.hourStartSec, site.timezone)} is at least 80% during the sunset-to-sunrise night. Entire night blocked.`,
+      }
+    }
+    const severeSnowfallHour = findNightwideSevereSnowfallHour(
+      hourSamples,
+      nightBounds.sunsetSec,
+      nightBounds.sunriseSec
+    )
+    if (severeSnowfallHour) {
+      return {
+        ok: false,
+        reason: `Global weather trigger: snowfall ${severeSnowfallHour.snowfallCm} cm at ${localHourLabel(severeSnowfallHour.hourStartSec, site.timezone)} is at least ${NIGHTWIDE_SEVERE_SNOWFALL_CM} cm/h during the sunset-to-sunrise night. Entire night blocked.`,
       }
     }
     for (let i = 0; i < times.length; i += 1) {
@@ -471,9 +532,10 @@ export async function sessionWindowHourlyPrecipOk(
 }
 
 /**
- * Admin force-run weather gate: nightwide severe precipitation plus precipitation in the session window.
- * Cloud cover (and the night-wide global hard block that includes cloud runs) are ignored —
- * operators may force-run under cloudy skies when rain stays below 10% for every overlapping hour.
+ * Admin force-run weather gate: nightwide severe precipitation/snowfall plus
+ * precipitation/snowfall in the session window. Cloud cover is ignored —
+ * operators may force-run under cloudy skies when rain stays below 10% and there
+ * is no snowfall for every overlapping hour.
  */
 export async function validateAdminRunWeatherWindow(
   startMs: number,

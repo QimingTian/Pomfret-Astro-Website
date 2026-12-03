@@ -68,6 +68,41 @@ function insertIdAt(idsWithoutDrag: string[], dragId: string, dropIndex: number)
   return next
 }
 
+function normalizeQueueStatus(status: string): string {
+  return status === 'claimed' ? 'in_progress' : status
+}
+
+/** Completed/failed never move. */
+function isFrozenQueueStatus(status: string): boolean {
+  const s = normalizeQueueStatus(status)
+  return s === 'completed' || s === 'failed'
+}
+
+/**
+ * Drop target cannot sit above completed/failed, or above in-progress unless the
+ * dragged row is itself in-progress (Move Session yield).
+ */
+function blocksDropBefore(anchorStatus: string, dragStatus: string): boolean {
+  const anchor = normalizeQueueStatus(anchorStatus)
+  const drag = normalizeQueueStatus(dragStatus)
+  if (anchor === 'completed' || anchor === 'failed') return true
+  if (anchor === 'in_progress' && drag !== 'in_progress') return true
+  return false
+}
+
+function minReorderDropIndex(
+  idsWithoutDrag: string[],
+  statusById: Map<string, string>,
+  dragStatus: string
+): number {
+  let minDrop = 0
+  for (let i = 0; i < idsWithoutDrag.length; i += 1) {
+    const status = statusById.get(idsWithoutDrag[i]!)
+    if (status && blocksDropBefore(status, dragStatus)) minDrop = i + 1
+  }
+  return minDrop
+}
+
 export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
   queueItems,
   deleteError,
@@ -106,16 +141,25 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
     dragRef.current = drag
   }, [drag])
 
+  function statusByIdMap(): Map<string, string> {
+    return new Map(queueItems.map((item) => [item.id, item.status]))
+  }
+
   function measureDropIndex(clientY: number, dragId: string, orderedIds: string[]): number {
     const without = orderedIds.filter((id) => id !== dragId)
     if (without.length === 0) return 0
+    let raw = without.length
     for (let i = 0; i < without.length; i += 1) {
       const el = itemRefs.current.get(without[i]!)
       if (!el) continue
       const rect = el.getBoundingClientRect()
-      if (clientY < rect.top + rect.height / 2) return i
+      if (clientY < rect.top + rect.height / 2) {
+        raw = i
+        break
+      }
     }
-    return without.length
+    const dragStatus = byId.get(dragId)?.status ?? 'pending'
+    return Math.max(raw, minReorderDropIndex(without, statusByIdMap(), dragStatus))
   }
 
   function clearDragVisual() {
@@ -142,9 +186,10 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
   }
 
   function canMoveSession(item: RemoteQueuePanelItem): boolean {
-    // Projects may still be reordered while imaging; plain sessions may not.
+    const status = normalizeQueueStatus(item.status)
+    if (isFrozenQueueStatus(status)) return false
+    // Projects may still be reordered while imaging (FIFO yield); plain sessions may not.
     if (item.projectMode === true || item.mosaicMode === true) return true
-    const status = item.status === 'claimed' ? 'in_progress' : item.status
     return status !== 'in_progress'
   }
 
@@ -265,14 +310,16 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
               )} touch-none select-none ${
                 floating ? 'cursor-grabbing' : canMoveSession(item) ? 'cursor-grab' : 'cursor-not-allowed'
               }`}
-              aria-label="Move session to change priority"
+              aria-label="Move to change priority"
               title={
                 canMoveSession(item)
                   ? 'Hold and drag to change priority'
-                  : 'In-progress sessions cannot be moved'
+                  : isFrozenQueueStatus(item.status)
+                    ? 'Completed and failed sessions cannot be moved'
+                    : 'In-progress sessions cannot be moved'
               }
             >
-              Move Session
+              Move
             </button>
           )}
           {(item.status === 'pending' || item.status === 'scheduled') && (
@@ -291,7 +338,7 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
             onClick={() => onDeleteSessionClick(item)}
             className={sessionActionButtonClass(actionsEnabled && !floating, 'danger')}
           >
-            Delete session
+            Delete
           </button>
         </div>
       </div>

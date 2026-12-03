@@ -264,156 +264,160 @@ export function RemoteModals({
                 )
               }
               const sessionColumn = (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                  <h2 id="night-picker-title" className="shrink-0 text-lg font-semibold text-white">
-                    {nightPickerPurpose === 'download' ? 'Select session to download' : 'Select session'}
-                  </h2>
-                  <div className="mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
-                    {pickerNights.length === 0 ? (
-                      <p className="text-sm text-gray-400 py-2">No Session Scheduled</p>
-                    ) : (
-                      <ul className="space-y-2">
-                        {pickerNights.map((night) => (
-                          <li key={night.id} className="min-w-0">
-                            {nightPickerPurpose === 'download' ? (
-                              <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-gray-600 px-3 py-2">
-                                <div className="min-w-0 truncate text-sm text-white">
-                                  <span className="font-medium">{nightDisplayLabel(night)}</span>
-                                  <span className="text-gray-400"> · {night.nightKey}</span>
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center px-4 sm:px-6">
+                  <div className="flex min-h-0 w-full max-w-sm flex-1 flex-col">
+                    <h2 id="night-picker-title" className="shrink-0 text-lg font-semibold text-white">
+                      {nightPickerPurpose === 'download' ? 'Select session to download' : 'Select session'}
+                    </h2>
+                    <div className="mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
+                      {pickerNights.length === 0 ? (
+                        <p className="text-sm text-gray-400 py-2">No Session Scheduled</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {pickerNights.map((night) => (
+                            <li key={night.id} className="min-w-0">
+                              {nightPickerPurpose === 'download' ? (
+                                <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-gray-600 px-3 py-2">
+                                  <div className="min-w-0 truncate text-sm text-white">
+                                    <span className="font-medium">{nightDisplayLabel(night)}</span>
+                                    <span className="text-gray-400"> · {night.nightKey}</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const projectId = nightPickerProjectId
+                                      const password = projectId ? sessionPasswords[projectId] ?? '' : ''
+                                      if (!password && !isAdmin && !projectOwned) return
+                                      const err = await downloadSessionFile(night.id, password)
+                                      if (err) setDeleteError(err)
+                                    }}
+                                    className={`shrink-0 ${glassPillXs}`}
+                                  >
+                                    Download
+                                  </button>
                                 </div>
+                              ) : (
                                 <button
                                   type="button"
-                                  onClick={async () => {
+                                  onClick={() => {
                                     const projectId = nightPickerProjectId
                                     const password = projectId ? sessionPasswords[projectId] ?? '' : ''
-                                    if (!password && !isAdmin && !projectOwned) return
-                                    const err = await downloadSessionFile(night.id, password)
-                                    if (err) setDeleteError(err)
+                                    setNightPickerProjectId(null)
+                                    setNightPickerPurpose(null)
+                                    if (!password && !isAdmin && !projectOwned) {
+                                      setAuthModalSessionId(projectId)
+                                      setAuthModalAction('project_progress')
+                                      setAuthError('Session password required.')
+                                      return
+                                    }
+                                    if (password) {
+                                      setSessionPasswords((prev) => ({
+                                        ...prev,
+                                        [night.id]: password,
+                                        ...(projectId ? { [projectId]: password } : {}),
+                                      }))
+                                      rememberSessionPassword(night.id, password)
+                                      if (projectId) rememberSessionPassword(projectId, password)
+                                    }
+                                    onOpenProgress(night.id)
                                   }}
-                                  className={`shrink-0 ${glassPillXs}`}
+                                  className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-gray-600 px-3 py-2 text-left text-sm text-white hover:bg-[#151616]"
                                 >
-                                  Download
+                                  <span className="min-w-0 flex-1 truncate">
+                                    <span className="font-medium">{nightDisplayLabel(night)}</span>
+                                    <span className="text-gray-400"> · {night.nightKey}</span>
+                                  </span>
+                                  <span
+                                    className={`shrink-0 text-xs font-semibold uppercase ${queueStatusBadgeClass(
+                                      night.status === 'in_progress' ? 'in_progress' : night.status
+                                    )}`}
+                                  >
+                                    {queueStatusLabel(night.status)}
+                                  </span>
                                 </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const projectId = nightPickerProjectId
-                                  const password = projectId ? sessionPasswords[projectId] ?? '' : ''
-                                  setNightPickerProjectId(null)
-                                  setNightPickerPurpose(null)
-                                  if (!password && !isAdmin && !projectOwned) {
-                                    setAuthModalSessionId(projectId)
-                                    setAuthModalAction('project_progress')
-                                    setAuthError('Session password required.')
-                                    return
-                                  }
-                                  if (password) {
-                                    setSessionPasswords((prev) => ({
-                                      ...prev,
-                                      [night.id]: password,
-                                      ...(projectId ? { [projectId]: password } : {}),
-                                    }))
-                                    rememberSessionPassword(night.id, password)
-                                    if (projectId) rememberSessionPassword(projectId, password)
-                                  }
-                                  onOpenProgress(night.id)
-                                }}
-                                className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-gray-600 px-3 py-2 text-left text-sm text-white hover:bg-[#151616]"
-                              >
-                                <span className="min-w-0 flex-1 truncate">
-                                  <span className="font-medium">{nightDisplayLabel(night)}</span>
-                                  <span className="text-gray-400"> · {night.nightKey}</span>
-                                </span>
-                                <span
-                                  className={`shrink-0 text-xs font-semibold uppercase ${queueStatusBadgeClass(
-                                    night.status === 'in_progress' ? 'in_progress' : night.status
-                                  )}`}
-                                >
-                                  {queueStatusLabel(night.status)}
-                                </span>
-                              </button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   </div>
                 </div>
               )
               const progressColumn = showProjectProgress ? (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-gray-800 pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
-                  <h2 className="shrink-0 text-lg font-semibold text-white">Project progress</h2>
-                  <div className="mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto overflow-x-hidden pr-1">
-                    {projectFilterProgress.map((filter, filterIndex) => {
-                      const captured = editingProjectProgress
-                        ? Number(projectProgressDraft[filterIndex] ?? filter.captured) || 0
-                        : filter.captured
-                      const pct =
-                        filter.total > 0
-                          ? Math.min(100, Math.round((captured / filter.total) * 100))
-                          : 0
-                      const complete = captured >= filter.total
-                      return (
-                        <div key={filter.filterName} className="min-w-0 space-y-1">
-                          <div className="flex min-w-0 items-baseline justify-between gap-2 text-xs">
-                            <span className="min-w-0 truncate font-medium text-white" title={filter.filterName}>
-                              {filter.filterName}
-                            </span>
-                            <span className="shrink-0 text-gray-400">
-                              {editingProjectProgress ? (
-                                <input
-                                  aria-label={`${filter.filterName} completed frames`}
-                                  type="number"
-                                  min={0}
-                                  max={filter.total}
-                                  step={1}
-                                  value={projectProgressDraft[filterIndex] ?? String(filter.captured)}
-                                  onChange={(event) => {
-                                    const value = event.currentTarget.value
-                                    setProjectProgressDraft((draft) =>
-                                      draft.map((current, i) => (i === filterIndex ? value : current))
-                                    )
-                                  }}
-                                  className="w-20 rounded border border-gray-600 bg-gray-900 px-2 py-1 text-right text-white"
-                                />
-                              ) : (
-                                captured
-                              )}{' '}
-                              / {filter.total}
-                              {complete ? ' · complete' : ''}
-                            </span>
-                          </div>
-                          <div
-                            className="flex h-2 w-full min-w-0 overflow-hidden rounded-full"
-                            role="progressbar"
-                            aria-valuenow={filter.captured}
-                            aria-valuemin={0}
-                            aria-valuemax={filter.total}
-                            aria-label={`${filter.filterName} frames captured`}
-                          >
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center border-t border-gray-800 px-4 pt-4 sm:border-l sm:border-t-0 sm:px-6 sm:pt-0">
+                  <div className="flex min-h-0 w-full max-w-sm flex-1 flex-col">
+                    <h2 className="shrink-0 text-lg font-semibold text-white">Project progress</h2>
+                    <div className="mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto overflow-x-hidden pr-1">
+                      {projectFilterProgress.map((filter, filterIndex) => {
+                        const captured = editingProjectProgress
+                          ? Number(projectProgressDraft[filterIndex] ?? filter.captured) || 0
+                          : filter.captured
+                        const pct =
+                          filter.total > 0
+                            ? Math.min(100, Math.round((captured / filter.total) * 100))
+                            : 0
+                        const complete = captured >= filter.total
+                        return (
+                          <div key={filter.filterName} className="min-w-0 space-y-1">
+                            <div className="flex min-w-0 items-baseline justify-between gap-2 text-xs">
+                              <span className="min-w-0 truncate font-medium text-white" title={filter.filterName}>
+                                {filter.filterName}
+                              </span>
+                              <span className="shrink-0 text-gray-400">
+                                {editingProjectProgress ? (
+                                  <input
+                                    aria-label={`${filter.filterName} completed frames`}
+                                    type="number"
+                                    min={0}
+                                    max={filter.total}
+                                    step={1}
+                                    value={projectProgressDraft[filterIndex] ?? String(filter.captured)}
+                                    onChange={(event) => {
+                                      const value = event.currentTarget.value
+                                      setProjectProgressDraft((draft) =>
+                                        draft.map((current, i) => (i === filterIndex ? value : current))
+                                      )
+                                    }}
+                                    className="w-20 rounded border border-gray-600 bg-gray-900 px-2 py-1 text-right text-white"
+                                  />
+                                ) : (
+                                  captured
+                                )}{' '}
+                                / {filter.total}
+                                {complete ? ' · complete' : ''}
+                              </span>
+                            </div>
                             <div
-                              className="h-full shrink-0 bg-emerald-500 transition-[width] duration-300"
-                              style={{ width: `${pct}%` }}
-                            />
-                            <div className="h-full min-w-0 flex-1 bg-gray-600" aria-hidden />
+                              className="flex h-2 w-full min-w-0 overflow-hidden rounded-full"
+                              role="progressbar"
+                              aria-valuenow={filter.captured}
+                              aria-valuemin={0}
+                              aria-valuemax={filter.total}
+                              aria-label={`${filter.filterName} frames captured`}
+                            >
+                              <div
+                                className="h-full shrink-0 bg-emerald-500 transition-[width] duration-300"
+                                style={{ width: `${pct}%` }}
+                              />
+                              <div className="h-full min-w-0 flex-1 bg-gray-600" aria-hidden />
+                            </div>
                           </div>
-                        </div>
-                      )
-                    })}
-                    {projectProgressError && (
-                      <p role="alert" className="text-sm text-red-300">
-                        {projectProgressError}
-                      </p>
-                    )}
+                        )
+                      })}
+                      {projectProgressError && (
+                        <p role="alert" className="text-sm text-red-300">
+                          {projectProgressError}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               ) : null
               return (
                 <div
-                  className={`min-h-0 flex-1 px-5 py-4 ${
-                    showProjectProgress ? 'grid grid-cols-1 gap-0 sm:grid-cols-2 sm:gap-0' : 'flex flex-col'
+                  className={`min-h-0 flex-1 py-4 ${
+                    showProjectProgress ? 'grid grid-cols-1 sm:grid-cols-2' : 'flex flex-col px-5'
                   }`}
                 >
                   {sessionColumn}
@@ -430,7 +434,7 @@ export function RemoteModals({
                 }}
                 className={glassPillMuted}
               >
-                Cancel
+                Back
               </button>
               {nightPickerPurpose === 'progress' && activeProjectProgress.length > 0 && (
                 editingProjectProgress ? (

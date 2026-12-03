@@ -43,13 +43,14 @@
    * OOBing inside http.onload → HEAPU8.set; parent must abort before unmount. */
   var pomfretOpenXhrs = []
   var pomfretShuttingDown = false
+  var pomfretIgnoreTileLoads = false
   ;(function patchXhrForShutdown () {
     try {
       var proto = XMLHttpRequest.prototype
       var origSend = proto.send
       proto.send = function () {
         var xhr = this
-        if (!pomfretShuttingDown) {
+        if (!pomfretShuttingDown && !pomfretIgnoreTileLoads) {
           pomfretOpenXhrs.push(xhr)
           var cleanup = function () {
             var i = pomfretOpenXhrs.indexOf(xhr)
@@ -58,6 +59,30 @@
           try { xhr.addEventListener('loadend', cleanup) } catch (_) {}
         }
         return origSend.apply(this, arguments)
+      }
+      /* Emscripten assigns http.onload directly. Wrap setters so a single WASM OOB
+       * inside tile decode cannot cascade through every in-flight HiPS response. */
+      var onloadMap = typeof WeakMap === 'function' ? new WeakMap() : null
+      if (onloadMap) {
+        Object.defineProperty(proto, 'onload', {
+          configurable: true,
+          enumerable: true,
+          get: function () { return onloadMap.get(this) || null },
+          set: function (fn) {
+            var xhr = this
+            var wrapped = function (ev) {
+              if (pomfretShuttingDown || pomfretIgnoreTileLoads) return
+              try {
+                return typeof fn === 'function' ? fn.call(xhr, ev) : undefined
+              } catch (err) {
+                pomfretIgnoreTileLoads = true
+                pomfretAbortOpenXhrs()
+                console.warn('[pomfret-stellarium] tile onload aborted after WASM fault', err)
+              }
+            }
+            onloadMap.set(xhr, wrapped)
+          }
+        })
       }
     } catch (_) {}
   })()
@@ -72,6 +97,7 @@
   /* Synchronous — parent calls this before unmounting the iframe. */
   window.pomfretShutdownEngine = function pomfretShutdownEngine () {
     pomfretShuttingDown = true
+    pomfretIgnoreTileLoads = true
     try {
       var stel = window.stel
       var core = stel && stel.core
@@ -156,21 +182,28 @@
     addSrc(core.dss, { url: surveyUrl }, 'close-survey')
     var pomfretSurveySwapTimer = null
 
-    /* In-place HiPS swap for zoomed views (DSS-dominant). Abort tile XHRs first so
-     * http.onload cannot touch a hips_delete'd buffer (WASM OOB). */
+    /* In-place DSS HiPS swap. Narrow FOV pulls huge Norder tiles and OOBs WASM, so we
+     * kick FOV wide → replace hips → restore. milkyway cannot take a second URL; when the
+     * restored FOV is wide the parent may remount once at bootstrap FOV. */
+    var SURVEY_SWAP_BOOTSTRAP_FOV_DEG = 45
     window.pomfretSetSurvey = function pomfretSetSurvey (name) {
       if (pomfretShuttingDown) return false
       if (name !== 'none' && !Object.prototype.hasOwnProperty.call(surveyUrls, name)) return false
       var nextSurveyUrl = name === 'none' ? surveyUrls.dss : surveyUrls[name]
-      var fovDeg = 90
+      var restoreFovRad = null
       try {
-        if (core && typeof core.fov === 'number') fovDeg = core.fov / DD2R
+        if (core && typeof core.fov === 'number') restoreFovRad = core.fov
       } catch (_) {}
-      /* Above ~15° milkyway still contributes and cannot be replaced — parent remounts. */
-      if (fovDeg > 15) return false
 
+      pomfretIgnoreTileLoads = false
       pomfretAbortOpenXhrs()
       try { pomfretRemoveCatalogLabels() } catch (_) {}
+      try {
+        if (restoreFovRad != null && restoreFovRad < SURVEY_SWAP_BOOTSTRAP_FOV_DEG * DD2R) {
+          core.fov = SURVEY_SWAP_BOOTSTRAP_FOV_DEG * DD2R
+        }
+      } catch (_) {}
+
       survey = name
       surveyUrl = nextSurveyUrl
       tileBase = name === 'none' ? '/skydata/surveys/milkyway' : nextSurveyUrl
@@ -185,61 +218,77 @@
         if (pomfretShuttingDown) return
         addSrc(core.dss, { url: nextSurveyUrl }, 'close-survey-swap')
         try { core.dss.visible = name !== 'none' } catch (_) {}
-        try {
-          if (window.parent && window.parent !== window) {
-            window.parent.postMessage({
-              source: 'pomfret-stellarium',
-              type: 'survey-swapped',
-              survey: name,
-              epoch: viewEpoch,
-            }, '*')
-          }
-        } catch (_) {}
+        /* Give low-order tiles a moment before zooming back in. */
         setTimeout(function () {
-          try { pomfretRefreshCatalogLabels() } catch (_) {}
-        }, 600)
-      }, 40)
+          if (pomfretShuttingDown) return
+          try {
+            if (restoreFovRad != null) core.fov = restoreFovRad
+          } catch (_) {}
+          try {
+            if (window.parent && window.parent !== window) {
+              window.parent.postMessage({
+                source: 'pomfret-stellarium',
+                type: 'survey-swapped',
+                survey: name,
+                epoch: viewEpoch,
+              }, '*')
+            }
+          } catch (_) {}
+          setTimeout(function () {
+            try { pomfretRefreshCatalogLabels() } catch (_) {}
+          }, 400)
+        }, 700)
+      }, 50)
       return true
     }
-    addSrc(core.minor_planets, { url: '/skydata/mpcorb.dat', key: 'mpc_asteroids' }, 'mpcorb')
+
+    window.pomfretSetFovDeg = function pomfretSetFovDeg (deg) {
+      if (pomfretShuttingDown || !core || typeof deg !== 'number' || !Number.isFinite(deg)) return
+      try { core.fov = Math.max(0.5, Math.min(120, deg)) * DD2R } catch (_) {}
+    }
+    /* lite=1: survey remounts skip heavy SSO catalogs so HiPS tiles have WASM heap room. */
+    var pomfretLite = params.get('lite') === '1'
     addSrc(core.planets, { url: '/skydata/surveys/sso/moon', key: 'moon' }, 'sso/moon')
     addSrc(core.planets, { url: '/skydata/surveys/sso/sun', key: 'sun' }, 'sso/sun')
-    /* Do NOT register moon HiPS as key "default". In the engine (planets.c), default_hips is the
-     * fallback for every planet/moon without its own survey — wiring moon here makes Jupiter,
-     * Mars, Galilean satellites, etc. all render as the Moon. Instead, attach per-body HiPS
-     * below so each planet/moon renders with its own real surface. Saturn and Uranus have no
-     * surface HiPS at CDS (only their moons); they stay as point sources. */
-    var CDS = 'https://alasky.cds.unistra.fr/Planets/'
-    var PLANET_HIPS = [
-      ['mercury',   'CDS_P_Mercury_MESSENGER-MDIS-LOI-166m'],
-      ['venus',     'CDS_P_Venus_Magellan_C3-MDIR-ClrTopo-6600m-color'],
-      ['mars',      'Mars_Viking_MDIM21'],
-      ['jupiter',   'CDS_P_Jupiter_PIA07782'],
-      ['neptune',   'CDS_P_Neptune_Voyager2'],
-      ['io',        'CDS_P_Io_Galileo-SSI-1km'],
-      ['europa',    'CDS_P_Europa_Voyager-GalileoSSI-500m'],
-      ['ganymede',  'CDS_P_Ganymede_VoyagerGalileo-SSI-1km'],
-      ['callisto',  'CDS_P_Callisto_Voyager-Galileo-simp-1km'],
-      ['mimas',     'CDS_P_Mimas_Cassini-PIA17214'],
-      ['enceladus', 'CDS_P_Enceladus_Cassini-110m'],
-      ['dione',     'CDS_P_Dione_Cassini-PIA12577'],
-      ['rhea',      'CDS_P_Rhea_Cassini-PIA12803'],
-      ['titan',     'CDS_P_Titan_ISS-P19658-4km'],
-      ['iapetus',   'CDS_P_Iapetus_Cassini-PIA18436'],
-      ['miranda',   'CDS_P_Miranda_Voyager'],
-      ['ariel',     'CDS_P_Ariel_Voyager'],
-      ['umbriel',   'CDS_P_Umbriel_Voyager'],
-      ['titania',   'CDS_P_Titania_Voyager'],
-      ['oberon',    'CDS_P_Oberon_Voyager'],
-      ['triton',    'CDS_P_Triton_Voyager2-600m'],
-      ['pluto',     'CDS_P_Pluto_NewHorizons-Jul2017-300m'],
-      ['charon',    'CDS_P_Charon_NewHorizon-PIA19866']
-    ]
-    PLANET_HIPS.forEach(function (p) {
-      addSrc(core.planets, { url: CDS + p[1], key: p[0] }, 'sso/' + p[0])
-    })
-    addSrc(core.comets, { url: '/skydata/CometEls.txt', key: 'mpc_comets' }, 'CometEls')
-    addSrc(core.satellites, { url: '/skydata/tle_satellite.jsonl.gz', key: 'jsonl/sat' }, 'tle_satellite')
+    if (!pomfretLite) {
+      addSrc(core.minor_planets, { url: '/skydata/mpcorb.dat', key: 'mpc_asteroids' }, 'mpcorb')
+      /* Do NOT register moon HiPS as key "default". In the engine (planets.c), default_hips is the
+       * fallback for every planet/moon without its own survey — wiring moon here makes Jupiter,
+       * Mars, Galilean satellites, etc. all render as the Moon. Instead, attach per-body HiPS
+       * below so each planet/moon renders with its own real surface. Saturn and Uranus have no
+       * surface HiPS at CDS (only their moons); they stay as point sources. */
+      var CDS = 'https://alasky.cds.unistra.fr/Planets/'
+      var PLANET_HIPS = [
+        ['mercury',   'CDS_P_Mercury_MESSENGER-MDIS-LOI-166m'],
+        ['venus',     'CDS_P_Venus_Magellan_C3-MDIR-ClrTopo-6600m-color'],
+        ['mars',      'Mars_Viking_MDIM21'],
+        ['jupiter',   'CDS_P_Jupiter_PIA07782'],
+        ['neptune',   'CDS_P_Neptune_Voyager2'],
+        ['io',        'CDS_P_Io_Galileo-SSI-1km'],
+        ['europa',    'CDS_P_Europa_Voyager-GalileoSSI-500m'],
+        ['ganymede',  'CDS_P_Ganymede_VoyagerGalileo-SSI-1km'],
+        ['callisto',  'CDS_P_Callisto_Voyager-Galileo-simp-1km'],
+        ['mimas',     'CDS_P_Mimas_Cassini-PIA17214'],
+        ['enceladus', 'CDS_P_Enceladus_Cassini-110m'],
+        ['dione',     'CDS_P_Dione_Cassini-PIA12577'],
+        ['rhea',      'CDS_P_Rhea_Cassini-PIA12803'],
+        ['titan',     'CDS_P_Titan_ISS-P19658-4km'],
+        ['iapetus',   'CDS_P_Iapetus_Cassini-PIA18436'],
+        ['miranda',   'CDS_P_Miranda_Voyager'],
+        ['ariel',     'CDS_P_Ariel_Voyager'],
+        ['umbriel',   'CDS_P_Umbriel_Voyager'],
+        ['titania',   'CDS_P_Titania_Voyager'],
+        ['oberon',    'CDS_P_Oberon_Voyager'],
+        ['triton',    'CDS_P_Triton_Voyager2-600m'],
+        ['pluto',     'CDS_P_Pluto_NewHorizons-Jul2017-300m'],
+        ['charon',    'CDS_P_Charon_NewHorizon-PIA19866']
+      ]
+      PLANET_HIPS.forEach(function (p) {
+        addSrc(core.planets, { url: CDS + p[1], key: p[0] }, 'sso/' + p[0])
+      })
+      addSrc(core.comets, { url: '/skydata/CometEls.txt', key: 'mpc_comets' }, 'CometEls')
+      addSrc(core.satellites, { url: '/skydata/tle_satellite.jsonl.gz', key: 'jsonl/sat' }, 'tle_satellite')
+    }
 
     try {
       core.constellations.show_only_pointed = false
@@ -891,6 +940,10 @@
       }
       if (data.type === 'set-survey' && typeof data.survey === 'string') {
         window.pomfretSetSurvey && window.pomfretSetSurvey(data.survey)
+        return
+      }
+      if (data.type === 'set-fov' && typeof data.fovDeg === 'number') {
+        window.pomfretSetFovDeg && window.pomfretSetFovDeg(data.fovDeg)
       }
     }
     try {

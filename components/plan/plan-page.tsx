@@ -38,6 +38,10 @@ type ViewerSource = {
   layers?: Record<LayerKey, boolean>
   /** When false, engine skips Sharpless GeoJSON until parent enables after old WASM dies. */
   catalogLabels?: boolean
+  /** Survey remount: skip heavy SSO catalogs to leave WASM heap for HiPS tiles. */
+  lite?: boolean
+  /** After visual-ready, restore this FOV (bootstrap used a wider FOV for safe tile load). */
+  restoreFovDeg?: number
 }
 
 type WeatherPrediction = {
@@ -260,6 +264,7 @@ export default function PlanPage() {
   const viewerSlotRefs = useRef<[HTMLIFrameElement | null, HTMLIFrameElement | null]>([null, null])
   const viewerEpochRef = useRef(0)
   const restoreLayersRef = useRef<Record<LayerKey, boolean> | null>(null)
+  const restoreFovDegRef = useRef<number | null>(null)
   const [layers, setLayers] = useState<Record<LayerKey, boolean>>({
     landscapes: true,
     atmosphere: false,
@@ -305,6 +310,9 @@ export default function PlanPage() {
       if (viewerSource.catalogLabels === false) {
         params.set('labels', '0')
       }
+      if (viewerSource.lite) params.set('lite', '1')
+      /* Bust CDN/browser cache so survey-swap engine fixes are actually loaded. */
+      params.set('eng', '20260302c')
       return `/stellarium/engine.html?${params.toString()}`
     },
     [site.weatherLat, site.weatherLon, site.elevationMeters, currentSiteKey],
@@ -354,8 +362,15 @@ export default function PlanPage() {
         setStelReady(true)
         setHasViewerInitialized(true)
         setViewerReady(true)
-        /* Serial swap already tore down the old engine; enable labels on the live one. */
+        const restoreFovDeg = restoreFovDegRef.current
+        restoreFovDegRef.current = null
         try {
+          if (typeof restoreFovDeg === 'number' && Number.isFinite(restoreFovDeg)) {
+            nextFrame.contentWindow?.postMessage(
+              { source: 'pomfret-atlas', type: 'set-fov', fovDeg: restoreFovDeg },
+              '*',
+            )
+          }
           nextFrame.contentWindow?.postMessage(
             { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
             '*',
@@ -1082,9 +1097,8 @@ export default function PlanPage() {
       frame?.contentWindow as (Window & { pomfretSetSurvey?: (name: string) => boolean }) | null
     )?.pomfretSetSurvey
 
-    /* Zoomed (DSS-dominant): swap HiPS in-place. Remounting a full WASM at narrow FOV
-     * floods http.onload with high-order tiles and OOBs the heap. */
-    if (Number.isFinite(fovDeg) && fovDeg <= 15 && typeof setSurvey === 'function') {
+    /* Prefer in-place DSS swap with temporary wide FOV (avoids remount OOB at zoom). */
+    if (typeof setSurvey === 'function') {
       setSurveySwapPending(true)
       const ok = setSurvey(survey)
       if (ok) {
@@ -1095,19 +1109,21 @@ export default function PlanPage() {
             if (pending) setStelReady(true)
             return false
           })
-        }, 2500)
+        }, 3500)
         return
       }
       setSurveySwapPending(false)
     }
 
     const utcMs = observer?.utc == null ? NaN : (observer.utc - 40587) * 86400000
+    const rawFovDeg = Number.isFinite(fovDeg) ? fovDeg : 90
+    const bootstrapFovDeg = Math.max(rawFovDeg, 45)
     const position = observer && Number.isFinite(observer.yaw) && Number.isFinite(observer.pitch) &&
       Number.isFinite(core.fov) && Number.isFinite(utcMs) && Math.abs(utcMs) < 8640000000000000
       ? {
           azDeg: observer.yaw! * 180 / Math.PI,
           altDeg: observer.pitch! * 180 / Math.PI,
-          fovDeg: core.fov! * 180 / Math.PI,
+          fovDeg: bootstrapFovDeg,
           dateIso: new Date(utcMs).toISOString(),
         }
       : undefined
@@ -1115,6 +1131,7 @@ export default function PlanPage() {
     viewerEpochRef.current = epoch
     const nextLayers = { ...layers }
     restoreLayersRef.current = nextLayers
+    restoreFovDegRef.current = bootstrapFovDeg > rawFovDeg + 0.05 ? rawFovDeg : null
     if (trackingSourceRef.current === 'engine-lock') trackingSourceRef.current = 'continuous'
     setSelectionInfo(null)
     const prevSlot = activeViewerSlotRef.current
@@ -1123,7 +1140,7 @@ export default function PlanPage() {
     setSurveySwapPending(true)
     setStelReady(false)
 
-    /* Wide FOV: milkyway HiPS cannot be replaced in-place — serial remount. */
+    /* Fallback remount: lite + bootstrap FOV so first tiles stay low-order. */
     const oldFrame = viewerSlotRefs.current[prevSlot] ?? iframeRef.current
     try {
       const shutdown = (oldFrame?.contentWindow as (Window & { pomfretShutdownEngine?: () => void }) | null)
@@ -1144,6 +1161,8 @@ export default function PlanPage() {
         position,
         layers: nextLayers,
         catalogLabels: false,
+        lite: true,
+        restoreFovDeg: restoreFovDegRef.current ?? undefined,
       }
       return next
     })

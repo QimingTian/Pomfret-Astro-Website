@@ -40,8 +40,8 @@ import {
 } from '@/lib/imaging-project-store'
 import { projectAltitudeHoldIntervals } from '@/lib/imaging-project-altitude-hold'
 import {
-  DSO_SESSION_OVERHEAD_SEC,
   DSO_DITHER_OVERHEAD_SEC,
+  dsoSessionBaseOverheadSeconds,
   dsoSessionOverheadSeconds,
 } from '@/lib/imaging-session-overhead'
 import { patchRequestScheduleInsight } from '@/lib/imaging-queue-store'
@@ -83,8 +83,13 @@ export type ProjectTonightPlan = {
   mosaicSubIndex?: number
 }
 
-const sessionBaseOverheadMs = (project: ImagingProject) =>
-  (DSO_SESSION_OVERHEAD_SEC + (project.ditherEnabled === true ? DSO_DITHER_OVERHEAD_SEC : 0)) * 1000
+function sessionBaseOverheadMs(project: ImagingProject, imagingSec: number): number {
+  return (
+    (dsoSessionBaseOverheadSeconds(imagingSec) +
+      (project.ditherEnabled === true ? DSO_DITHER_OVERHEAD_SEC : 0)) *
+    1000
+  )
+}
 const PLACEMENT_STEP_MS = 5 * 60 * 1000
 function formatScheduleEt(ms: number): string {
   return new Date(ms).toLocaleString('en-US', {
@@ -974,7 +979,8 @@ export function shouldKeepExistingDeliverableTonight(
   const window = getTonightSchedulingWindow(now)
   const windowStartMs = Math.max(nowMs, window.nauticalDuskUtc.getTime())
   const deadlineMs = window.nauticalDawnUtc.getTime()
-  const minWindowMs = minExposureMs(project) + sessionBaseOverheadMs(project)
+  const minExpMs = minExposureMs(project)
+  const minWindowMs = minExpMs + sessionBaseOverheadMs(project, minExpMs / 1000)
   return hasSchedulableFreeTonight(
     freeIntervals,
     weatherPermittedIntervals,
@@ -1036,7 +1042,8 @@ function planMosaicInterleavedSubSessions(
   const windowStartMs = window.nauticalDuskUtc.getTime()
   const deadlineMs = window.nauticalDawnUtc.getTime()
   const strip = getTonightScheduleStrip(now)
-  const minWindowMs = minExposureMs(project) + sessionBaseOverheadMs(project)
+  const minExpMs = minExposureMs(project)
+  const minWindowMs = minExpMs + sessionBaseOverheadMs(project, minExpMs / 1000)
 
   if (!hasSchedulableFreeTonight(freeIntervals, weatherPermittedIntervals, windowStartMs, deadlineMs, minWindowMs)) {
     return []
@@ -1351,7 +1358,8 @@ function planFreshTonightSubSessions(
   const windowStartMs = window.nauticalDuskUtc.getTime()
   const deadlineMs = window.nauticalDawnUtc.getTime()
   const strip = getTonightScheduleStrip(now)
-  const minWindowMs = minExposureMs(project) + sessionBaseOverheadMs(project)
+  const minExpMs = minExposureMs(project)
+  const minWindowMs = minExpMs + sessionBaseOverheadMs(project, minExpMs / 1000)
 
   if (!hasSchedulableFreeTonight(freeIntervals, weatherPermittedIntervals, windowStartMs, deadlineMs, minWindowMs)) {
     return []
@@ -1654,7 +1662,8 @@ export function explainWhyNoPlansTonight(
   const window = getTonightSchedulingWindow(now)
   const windowStartMs = window.nauticalDuskUtc.getTime()
   const deadlineMs = window.nauticalDawnUtc.getTime()
-  const minWindowMs = minExposureMs(project) + sessionBaseOverheadMs(project)
+  const minExpMs = minExposureMs(project)
+  const minWindowMs = minExpMs + sessionBaseOverheadMs(project, minExpMs / 1000)
   if (!hasSchedulableFreeTonight(freeIntervals, weatherPermittedIntervals, windowStartMs, deadlineMs, minWindowMs)) {
     return [
       'No weather-permitted window overlaps nautical dusk–dawn tonight (after queue free time).',

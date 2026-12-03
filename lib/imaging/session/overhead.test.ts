@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DSO_SESSION_OVERHEAD_SEC,
+  DSO_SHORT_SESSION_OVERHEAD_SEC,
   DSO_MERIDIAN_FLIP_OVERHEAD_SEC,
   DSO_EXTRA_FILTER_OVERHEAD_SEC,
   DSO_DITHER_OVERHEAD_SEC,
@@ -9,6 +10,7 @@ import {
   VARIABLE_STAR_SESSION_OVERHEAD_SEC,
   VARIABLE_STAR_MERIDIAN_FLIP_OVERHEAD_SEC,
   distinctFiltersWithFrames,
+  dsoSessionBaseOverheadSeconds,
   dsoSessionOverheadSeconds,
   dsoSessionDurationSeconds,
   sessionCrossesMeridian,
@@ -29,16 +31,32 @@ test('distinctFiltersWithFrames ignores zero-count rows', () => {
   )
 })
 
-test('dsoSessionOverheadSeconds: one filter, no start → base only', () => {
+test('dsoSessionBaseOverheadSeconds: imaging < 1 h → 15 min; else 60 min', () => {
+  assert.equal(dsoSessionBaseOverheadSeconds(0), DSO_SHORT_SESSION_OVERHEAD_SEC)
+  assert.equal(dsoSessionBaseOverheadSeconds(3599), DSO_SHORT_SESSION_OVERHEAD_SEC)
+  assert.equal(dsoSessionBaseOverheadSeconds(3600), DSO_SESSION_OVERHEAD_SEC)
+  assert.equal(dsoSessionBaseOverheadSeconds(7200), DSO_SESSION_OVERHEAD_SEC)
+})
+
+test('dsoSessionOverheadSeconds: short imaging → 15 min base', () => {
   assert.equal(
     dsoSessionOverheadSeconds({
       filterPlans: [{ filterName: 'O', exposureSeconds: 300, count: 10 }],
+    }),
+    DSO_SHORT_SESSION_OVERHEAD_SEC
+  )
+})
+
+test('dsoSessionOverheadSeconds: imaging ≥ 1 h → 60 min base', () => {
+  assert.equal(
+    dsoSessionOverheadSeconds({
+      filterPlans: [{ filterName: 'O', exposureSeconds: 300, count: 12 }],
     }),
     DSO_SESSION_OVERHEAD_SEC
   )
 })
 
-test('dsoSessionOverheadSeconds: three filters → base + 2×5 min', () => {
+test('dsoSessionOverheadSeconds: three filters (≥ 1 h imaging) → base + 2×5 min', () => {
   assert.equal(
     dsoSessionOverheadSeconds({
       filterPlans: [
@@ -51,11 +69,11 @@ test('dsoSessionOverheadSeconds: three filters → base + 2×5 min', () => {
   )
 })
 
-test('dsoSessionDurationSeconds adds imaging to overhead', () => {
+test('dsoSessionDurationSeconds adds imaging to short-session overhead', () => {
   const plans = [{ filterName: 'O', exposureSeconds: 300, count: 2 }]
   assert.equal(
     dsoSessionDurationSeconds({ filterPlans: plans }),
-    600 + DSO_SESSION_OVERHEAD_SEC
+    600 + DSO_SHORT_SESSION_OVERHEAD_SEC
   )
 })
 
@@ -64,7 +82,10 @@ test('DSO dithering adds exactly five minutes to a scheduled session', () => {
   const withoutDither = dsoSessionDurationSeconds({ filterPlans: plans })
   const withDither = dsoSessionDurationSeconds({ filterPlans: plans, ditherEnabled: true })
   assert.equal(withDither - withoutDither, DSO_DITHER_OVERHEAD_SEC)
-  assert.equal(dsoSessionOverheadSeconds({ filterPlans: plans, ditherEnabled: false }), DSO_SESSION_OVERHEAD_SEC)
+  assert.equal(
+    dsoSessionOverheadSeconds({ filterPlans: plans, ditherEnabled: false }),
+    DSO_SHORT_SESSION_OVERHEAD_SEC
+  )
 })
 
 test('No Cooling subtracts exactly ten minutes from DSO overhead', () => {
@@ -74,10 +95,10 @@ test('No Cooling subtracts exactly ten minutes from DSO overhead', () => {
   assert.equal(cooled - noCooling, DSO_NO_COOLING_OVERHEAD_CREDIT_SEC)
   assert.equal(
     dsoSessionOverheadSeconds({ filterPlans: plans, cameraCoolingTempC: null }),
-    DSO_SESSION_OVERHEAD_SEC - DSO_NO_COOLING_OVERHEAD_CREDIT_SEC
+    DSO_SHORT_SESSION_OVERHEAD_SEC - DSO_NO_COOLING_OVERHEAD_CREDIT_SEC
   )
   // undefined keeps cooled overhead (legacy default)
-  assert.equal(dsoSessionOverheadSeconds({ filterPlans: plans }), DSO_SESSION_OVERHEAD_SEC)
+  assert.equal(dsoSessionOverheadSeconds({ filterPlans: plans }), DSO_SHORT_SESSION_OVERHEAD_SEC)
 })
 
 test('sessionCrossesMeridian detects HA sign change across meridian', () => {

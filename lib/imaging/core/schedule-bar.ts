@@ -1,4 +1,4 @@
-import { dsoSessionDurationSeconds, DSO_SESSION_OVERHEAD_SEC } from '@/lib/imaging-session-overhead'
+import { dsoSessionDurationSeconds, dsoSessionOverheadSeconds } from '@/lib/imaging-session-overhead'
 import type { SessionBoardEntry } from '@/lib/imaging-session-board'
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
 
@@ -24,37 +24,34 @@ export function estimateSessionDurationMs(entry: {
     entry.plannedStartIso != null && Number.isFinite(Date.parse(entry.plannedStartIso))
       ? Date.parse(entry.plannedStartIso)
       : undefined
-  const minOverhead =
-    entry.cameraCoolingTempC === null ? DSO_SESSION_OVERHEAD_SEC - 10 * 60 : DSO_SESSION_OVERHEAD_SEC
   if (Array.isArray(entry.filterPlans) && entry.filterPlans.length > 0) {
     return (
-      Math.max(
-        dsoSessionDurationSeconds({
-          filterPlans: entry.filterPlans,
-          raHours: entry.raHours,
-          startMs,
-          cameraCoolingTempC: entry.cameraCoolingTempC,
-        }),
-        Math.max(0, minOverhead)
-      ) * 1000
+      dsoSessionDurationSeconds({
+        filterPlans: entry.filterPlans,
+        raHours: entry.raHours,
+        startMs,
+        cameraCoolingTempC: entry.cameraCoolingTempC,
+      }) * 1000
     )
   }
   const exp = typeof entry.exposureSeconds === 'number' ? entry.exposureSeconds : 0
   const count = typeof entry.count === 'number' ? entry.count : 0
   if (exp > 0 && count > 0) {
     return (
-      Math.max(
-        dsoSessionDurationSeconds({
-          filterPlans: [{ filterName: 'L', exposureSeconds: exp, count }],
-          raHours: entry.raHours,
-          startMs,
-          cameraCoolingTempC: entry.cameraCoolingTempC,
-        }),
-        Math.max(0, minOverhead)
-      ) * 1000
+      dsoSessionDurationSeconds({
+        filterPlans: [{ filterName: 'L', exposureSeconds: exp, count }],
+        raHours: entry.raHours,
+        startMs,
+        cameraCoolingTempC: entry.cameraCoolingTempC,
+      }) * 1000
     )
   }
-  return Math.max(0, minOverhead) * 1000
+  return (
+    dsoSessionOverheadSeconds({
+      filterPlans: [],
+      cameraCoolingTempC: entry.cameraCoolingTempC,
+    }) * 1000
+  )
 }
 
 /** Server-side fallback when no bar was saved before terminal transition. */

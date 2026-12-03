@@ -1,7 +1,16 @@
 import { hourAngleDeg, localSiderealTimeHours } from '@/lib/mount-gem-angles'
 
-/** DSO / project base overhead (slew / settle / focus buffer). */
+/** DSO / project base overhead when imaging is ≥ 1 hour (slew / settle / focus buffer). */
 export const DSO_SESSION_OVERHEAD_SEC = 60 * 60
+
+/**
+ * Imaging below this threshold uses {@link DSO_SHORT_SESSION_OVERHEAD_SEC} as the base
+ * instead of {@link DSO_SESSION_OVERHEAD_SEC}. Strictly less than one hour.
+ */
+export const DSO_SHORT_SESSION_IMAGING_THRESHOLD_SEC = 60 * 60
+
+/** DSO / project base overhead when imaging is under one hour. */
+export const DSO_SHORT_SESSION_OVERHEAD_SEC = 15 * 60
 
 /** Extra when the planned session block crosses the local meridian. */
 export const DSO_MERIDIAN_FLIP_OVERHEAD_SEC = 15 * 60
@@ -14,6 +23,14 @@ export const DSO_DITHER_OVERHEAD_SEC = 5 * 60
 
 /** Credit when CoolCamera is omitted (No Cooling) — cooler settle time not needed. */
 export const DSO_NO_COOLING_OVERHEAD_CREDIT_SEC = 10 * 60
+
+/** Base overhead only — short sessions (< 1 h imaging) get 15 min; otherwise 60 min. */
+export function dsoSessionBaseOverheadSeconds(imagingSeconds: number): number {
+  const imaging = Number.isFinite(imagingSeconds) ? Math.max(0, imagingSeconds) : 0
+  return imaging < DSO_SHORT_SESSION_IMAGING_THRESHOLD_SEC
+    ? DSO_SHORT_SESSION_OVERHEAD_SEC
+    : DSO_SESSION_OVERHEAD_SEC
+}
 
 /** Variable star: total = (N × 0.5 h block) + overhead; stripped when building NINA JSON. */
 export const VARIABLE_STAR_SESSION_OVERHEAD_SEC = 30 * 60
@@ -152,7 +169,7 @@ export function imagingSecondsFromFilterPlans(filterPlans: DsoOverheadFilterPlan
 
 /**
  * DSO / project session overhead:
- *   60 min base
+ *   60 min base when imaging ≥ 1 h; 15 min base when imaging < 1 h
  * + 5 min × (distinctFilters − 1) when more than one filter
  * + 5 min when dithering is enabled
  * + 15 min if the provisional session crosses the meridian
@@ -161,6 +178,10 @@ export function imagingSecondsFromFilterPlans(filterPlans: DsoOverheadFilterPlan
  * Without startMs or raHours, meridian flip is omitted (form / queue submit estimates).
  */
 export function dsoSessionOverheadSeconds(input: DsoSessionOverheadInput): number {
+  const imaging =
+    input.imagingSeconds != null && Number.isFinite(input.imagingSeconds)
+      ? Math.max(0, input.imagingSeconds)
+      : imagingSecondsFromFilterPlans(input.filterPlans)
   const filterCount = distinctFiltersWithFrames(input.filterPlans)
   const filterExtra =
     filterCount > 1 ? (filterCount - 1) * DSO_EXTRA_FILTER_OVERHEAD_SEC : 0
@@ -168,16 +189,11 @@ export function dsoSessionOverheadSeconds(input: DsoSessionOverheadInput): numbe
     input.cameraCoolingTempC === null ? DSO_NO_COOLING_OVERHEAD_CREDIT_SEC : 0
   const baseAndFilters = Math.max(
     0,
-    DSO_SESSION_OVERHEAD_SEC +
+    dsoSessionBaseOverheadSeconds(imaging) +
       filterExtra +
       (input.ditherEnabled === true ? DSO_DITHER_OVERHEAD_SEC : 0) -
       noCoolingCredit
   )
-
-  const imaging =
-    input.imagingSeconds != null && Number.isFinite(input.imagingSeconds)
-      ? Math.max(0, input.imagingSeconds)
-      : imagingSecondsFromFilterPlans(input.filterPlans)
 
   const startMs = input.startMs
   const raHours = input.raHours

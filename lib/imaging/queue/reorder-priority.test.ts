@@ -37,7 +37,7 @@ test('same FIFO order keeps identical createdAt mapping (no-op candidate)', () =
   assert.ok(next.every((row) => current.get(row.id) === row.createdAt))
 })
 
-test('validateReorder allows swapping waiting rows after completed/in-progress prefix', () => {
+test('validateReorder allows swapping waiting rows after completed prefix', () => {
   const status = new Map([
     ['c1', 'completed'],
     ['c2', 'completed'],
@@ -52,7 +52,7 @@ test('validateReorder allows swapping waiting rows after completed/in-progress p
   )
 })
 
-test('validateReorder rejects moving pending ahead of in-progress', () => {
+test('validateReorder allows moving pending ahead of in-progress but not completed', () => {
   const status = new Map([
     ['c1', 'completed'],
     ['ip', 'in_progress'],
@@ -60,8 +60,12 @@ test('validateReorder rejects moving pending ahead of in-progress', () => {
     ['p5', 'pending'],
   ])
   const prev = ['c1', 'ip', 'p4', 'p5']
-  const next = validateReorderAgainstStatuses(prev, ['c1', 'p5', 'ip', 'p4'], status)
-  assert.ok('error' in next)
+  assert.equal(
+    validateReorderAgainstStatuses(prev, ['c1', 'p5', 'ip', 'p4'], status).ok,
+    true
+  )
+  const aheadOfCompleted = validateReorderAgainstStatuses(prev, ['p5', 'c1', 'ip', 'p4'], status)
+  assert.ok('error' in aheadOfCompleted)
 })
 
 test('validateReorder allows moving in-progress project behind waiting rows', () => {

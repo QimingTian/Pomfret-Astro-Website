@@ -79,26 +79,23 @@ function isFrozenQueueStatus(status: string): boolean {
 }
 
 /**
- * Drop target cannot sit above completed/failed, or above in-progress unless the
- * dragged row is itself in-progress (Move Session yield).
+ * Drop target cannot sit above completed/failed. Waiting rows may move ahead of
+ * in-progress work (including mosaics/projects) so FIFO yield works by dragging
+ * either the waiting session up or the in-progress project down.
  */
-function blocksDropBefore(anchorStatus: string, dragStatus: string): boolean {
+function blocksDropBefore(anchorStatus: string): boolean {
   const anchor = normalizeQueueStatus(anchorStatus)
-  const drag = normalizeQueueStatus(dragStatus)
-  if (anchor === 'completed' || anchor === 'failed') return true
-  if (anchor === 'in_progress' && drag !== 'in_progress') return true
-  return false
+  return anchor === 'completed' || anchor === 'failed'
 }
 
 function minReorderDropIndex(
   idsWithoutDrag: string[],
-  statusById: Map<string, string>,
-  dragStatus: string
+  statusById: Map<string, string>
 ): number {
   let minDrop = 0
   for (let i = 0; i < idsWithoutDrag.length; i += 1) {
     const status = statusById.get(idsWithoutDrag[i]!)
-    if (status && blocksDropBefore(status, dragStatus)) minDrop = i + 1
+    if (status && blocksDropBefore(status)) minDrop = i + 1
   }
   return minDrop
 }
@@ -158,8 +155,7 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
         break
       }
     }
-    const dragStatus = byId.get(dragId)?.status ?? 'pending'
-    return Math.max(raw, minReorderDropIndex(without, statusByIdMap(), dragStatus))
+    return Math.max(raw, minReorderDropIndex(without, statusByIdMap()))
   }
 
   function clearDragVisual() {

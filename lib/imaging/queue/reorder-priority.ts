@@ -18,12 +18,9 @@ function isFrozenReorderStatus(status: string): boolean {
   return s === 'completed' || s === 'failed'
 }
 
-function blocksDropBeforeStatus(anchorStatus: string, dragStatus: string): boolean {
+function blocksDropBeforeStatus(anchorStatus: string): boolean {
   const anchor = normalizeReorderStatus(anchorStatus)
-  const drag = normalizeReorderStatus(dragStatus)
-  if (anchor === 'completed' || anchor === 'failed') return true
-  if (anchor === 'in_progress' && drag !== 'in_progress') return true
-  return false
+  return anchor === 'completed' || anchor === 'failed'
 }
 
 function insertIdAtOrder(idsWithoutDrag: string[], dragId: string, dropIndex: number): string[] {
@@ -38,9 +35,9 @@ function sameIdOrder(a: string[], b: string[]): boolean {
 }
 
 /**
- * Reject Move Session orders that jump a waiting session ahead of completed /
- * failed / in-progress rows, or that rearrange frozen completed/failed rows.
- * UI only performs a single-item drag; validate against that model.
+ * Reject Move Session orders that jump ahead of completed/failed rows, or that
+ * rearrange frozen completed/failed rows. Waiting rows may move ahead of
+ * in-progress work for FIFO yield. UI only performs a single-item drag.
  */
 export function validateReorderAgainstStatuses(
   previousOrder: string[],
@@ -80,11 +77,11 @@ export function validateReorderAgainstStatuses(
   let minDrop = 0
   for (let j = 0; j < without.length; j += 1) {
     const anchorStatus = statusById.get(without[j]!) ?? 'pending'
-    if (blocksDropBeforeStatus(anchorStatus, dragStatus)) minDrop = j + 1
+    if (blocksDropBeforeStatus(anchorStatus)) minDrop = j + 1
   }
   if (dropIndex < minDrop) {
     return {
-      error: 'Cannot move a session ahead of completed, failed, or in-progress sessions.',
+      error: 'Cannot move a session ahead of completed or failed sessions.',
     }
   }
 

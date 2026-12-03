@@ -148,9 +148,59 @@
     addSrc(core.landscapes, { url: '/skydata/landscapes/guereins', key: 'guereins' }, 'landscapes/guereins')
     /* Stellarium renders milkyway HiPS above ~10° FOV and dss HiPS below ~20°.
      * Point both modules at the selected survey so imagery remains visible at every zoom.
-     * The bundled WASM raises the wide module's mesh order to match DSS at the handoff. */
+     * The bundled WASM raises the wide module's mesh order to match DSS at the handoff.
+     *
+     * dss.addDataSource replaces via hips_delete (safe in-place swap).
+     * milkyway.addDataSource rejects a second URL — wide-FOV survey changes remount. */
     addSrc(core.milkyway, { url: survey === 'none' ? '/skydata/surveys/milkyway' : surveyUrl }, 'wide-survey')
     addSrc(core.dss, { url: surveyUrl }, 'close-survey')
+    var pomfretSurveySwapTimer = null
+
+    /* In-place HiPS swap for zoomed views (DSS-dominant). Abort tile XHRs first so
+     * http.onload cannot touch a hips_delete'd buffer (WASM OOB). */
+    window.pomfretSetSurvey = function pomfretSetSurvey (name) {
+      if (pomfretShuttingDown) return false
+      if (name !== 'none' && !Object.prototype.hasOwnProperty.call(surveyUrls, name)) return false
+      var nextSurveyUrl = name === 'none' ? surveyUrls.dss : surveyUrls[name]
+      var fovDeg = 90
+      try {
+        if (core && typeof core.fov === 'number') fovDeg = core.fov / DD2R
+      } catch (_) {}
+      /* Above ~15° milkyway still contributes and cannot be replaced — parent remounts. */
+      if (fovDeg > 15) return false
+
+      pomfretAbortOpenXhrs()
+      try { pomfretRemoveCatalogLabels() } catch (_) {}
+      survey = name
+      surveyUrl = nextSurveyUrl
+      tileBase = name === 'none' ? '/skydata/surveys/milkyway' : nextSurveyUrl
+
+      if (pomfretSurveySwapTimer) {
+        clearTimeout(pomfretSurveySwapTimer)
+        pomfretSurveySwapTimer = null
+      }
+      /* Let aborted XHR loadend handlers settle before hips_delete. */
+      pomfretSurveySwapTimer = setTimeout(function () {
+        pomfretSurveySwapTimer = null
+        if (pomfretShuttingDown) return
+        addSrc(core.dss, { url: nextSurveyUrl }, 'close-survey-swap')
+        try { core.dss.visible = name !== 'none' } catch (_) {}
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({
+              source: 'pomfret-stellarium',
+              type: 'survey-swapped',
+              survey: name,
+              epoch: viewEpoch,
+            }, '*')
+          }
+        } catch (_) {}
+        setTimeout(function () {
+          try { pomfretRefreshCatalogLabels() } catch (_) {}
+        }, 600)
+      }, 40)
+      return true
+    }
     addSrc(core.minor_planets, { url: '/skydata/mpcorb.dat', key: 'mpc_asteroids' }, 'mpcorb')
     addSrc(core.planets, { url: '/skydata/surveys/sso/moon', key: 'moon' }, 'sso/moon')
     addSrc(core.planets, { url: '/skydata/surveys/sso/sun', key: 'sun' }, 'sso/sun')
@@ -837,6 +887,10 @@
       }
       if (data.type === 'shutdown') {
         window.pomfretShutdownEngine && window.pomfretShutdownEngine()
+        return
+      }
+      if (data.type === 'set-survey' && typeof data.survey === 'string') {
+        window.pomfretSetSurvey && window.pomfretSetSurvey(data.survey)
       }
     }
     try {

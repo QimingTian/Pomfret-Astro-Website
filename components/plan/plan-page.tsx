@@ -338,6 +338,10 @@ export default function PlanPage() {
         setHasViewerInitialized(true)
         setViewerReady(true)
       }
+      if (d.type === 'survey-swapped' && d.epoch === viewerEpochRef.current) {
+        setSurveySwapPending(false)
+        setStelReady(true)
+      }
       if (d.type === 'visual-ready' && d.epoch === viewerEpochRef.current && pendingViewerSlotRef.current !== null) {
         const slot = pendingViewerSlotRef.current
         const nextFrame = viewerSlotRefs.current[slot]
@@ -1068,10 +1072,35 @@ export default function PlanPage() {
   }
 
   const reloadSurvey = (survey: SurveyMode) => {
-    if (pendingViewerSlotRef.current !== null) return
+    if (pendingViewerSlotRef.current !== null || surveySwapPending) return
     const core = getStel()?.core
     if (!core) return
     const observer = core.observer
+    const fovDeg = typeof core.fov === 'number' ? (core.fov * 180) / Math.PI : NaN
+    const frame = iframeRef.current
+    const setSurvey = (
+      frame?.contentWindow as (Window & { pomfretSetSurvey?: (name: string) => boolean }) | null
+    )?.pomfretSetSurvey
+
+    /* Zoomed (DSS-dominant): swap HiPS in-place. Remounting a full WASM at narrow FOV
+     * floods http.onload with high-order tiles and OOBs the heap. */
+    if (Number.isFinite(fovDeg) && fovDeg <= 15 && typeof setSurvey === 'function') {
+      setSurveySwapPending(true)
+      const ok = setSurvey(survey)
+      if (ok) {
+        setSurveyMode(survey)
+        if (trackingSourceRef.current === 'engine-lock') trackingSourceRef.current = 'continuous'
+        window.setTimeout(() => {
+          setSurveySwapPending((pending) => {
+            if (pending) setStelReady(true)
+            return false
+          })
+        }, 2500)
+        return
+      }
+      setSurveySwapPending(false)
+    }
+
     const utcMs = observer?.utc == null ? NaN : (observer.utc - 40587) * 86400000
     const position = observer && Number.isFinite(observer.yaw) && Number.isFinite(observer.pitch) &&
       Number.isFinite(core.fov) && Number.isFinite(utcMs) && Math.abs(utcMs) < 8640000000000000
@@ -1091,12 +1120,10 @@ export default function PlanPage() {
     const prevSlot = activeViewerSlotRef.current
     const nextSlot = 1 - prevSlot
     pendingViewerSlotRef.current = nextSlot
-    // Pause parent RAF/overlays while the engine reloads.
     setSurveySwapPending(true)
     setStelReady(false)
 
-    /* Dual live WASM engines OOB inside HiPS http.onload at zoomed FOV.
-     * Abort tile XHRs, then mount only the next engine (serial swap). */
+    /* Wide FOV: milkyway HiPS cannot be replaced in-place — serial remount. */
     const oldFrame = viewerSlotRefs.current[prevSlot] ?? iframeRef.current
     try {
       const shutdown = (oldFrame?.contentWindow as (Window & { pomfretShutdownEngine?: () => void }) | null)

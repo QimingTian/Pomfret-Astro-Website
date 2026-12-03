@@ -141,16 +141,25 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
     }
   }
 
+  function canMoveSession(item: RemoteQueuePanelItem): boolean {
+    // Projects may still be reordered while imaging; plain sessions may not.
+    if (item.projectMode === true || item.mosaicMode === true) return true
+    const status = item.status === 'claimed' ? 'in_progress' : item.status
+    return status !== 'in_progress'
+  }
+
   function onMovePointerDown(itemId: string, event: ReactPointerEvent<HTMLButtonElement>) {
     if (!canReorderSessions || reorderBusy || dragRef.current) return
     if (event.button !== 0) return
+    const item = byId.get(itemId)
+    if (!item || !canMoveSession(item)) return
     event.preventDefault()
     event.stopPropagation()
 
     const card = itemRefs.current.get(itemId)
     if (!card) return
     const rect = card.getBoundingClientRect()
-    const originIds = queueItems.map((item) => item.id)
+    const originIds = queueItems.map((row) => row.id)
     const startIndex = originIds.indexOf(itemId)
     const next: DragState = {
       id: itemId,
@@ -249,13 +258,19 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
           {canReorderSessions && (
             <button
               type="button"
-              disabled={reorderBusy || floating}
+              disabled={reorderBusy || floating || !canMoveSession(item)}
               onPointerDown={(e) => onMovePointerDown(item.id, e)}
-              className={`${sessionActionButtonClass(!reorderBusy && !floating)} touch-none select-none ${
-                floating ? 'cursor-grabbing' : 'cursor-grab'
+              className={`${sessionActionButtonClass(
+                !reorderBusy && !floating && canMoveSession(item)
+              )} touch-none select-none ${
+                floating ? 'cursor-grabbing' : canMoveSession(item) ? 'cursor-grab' : 'cursor-not-allowed'
               }`}
               aria-label="Move session to change priority"
-              title="Hold and drag to change priority"
+              title={
+                canMoveSession(item)
+                  ? 'Hold and drag to change priority'
+                  : 'In-progress sessions cannot be moved'
+              }
             >
               Move Session
             </button>

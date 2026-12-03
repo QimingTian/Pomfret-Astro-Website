@@ -168,7 +168,7 @@ test('forecast precipitation permits an earlier run that finishes two hours befo
   assert.equal(result.permittedIntervals.length, 2)
 })
 
-test('precipitation blocks when the two-hour buffer leaves no clear run', async () => {
+test('precipitation buffer shortens the scheduling end without hard-blocking the night', async () => {
   const sunsetSec = 1_800_000
   const result = await getTonightWeatherPermittedIntervalsFromSamples(
     [hour(sunsetSec, 5), hour(sunsetSec + 3600, 5), { ...hour(sunsetSec + 7200, 5), precipProbability: 12 }],
@@ -177,8 +177,9 @@ test('precipitation blocks when the two-hour buffer leaves no clear run', async 
     'UTC',
     0
   )
-  assert.equal(result.globalHardBlocked, true)
-  assert.match(result.globalHardBlockReason ?? '', /2 hours before precipitation/)
+  assert.equal(result.globalHardBlocked, false)
+  assert.equal(result.schedulingEndMs, sunsetSec * 1000)
+  assert.equal(result.precipitationHourStartMs, (sunsetSec + 7200) * 1000)
 })
 
 test('weather beyond a site nautical dawn cannot block the site imaging night', async () => {
@@ -199,8 +200,9 @@ test('weather beyond a site nautical dawn cannot block the site imaging night', 
   )
   assert.equal(pomfret.globalHardBlocked, false)
   assert.equal(pomfret.precipitationHourStartMs, undefined)
-  assert.equal(cygnus.globalHardBlocked, true)
+  assert.equal(cygnus.globalHardBlocked, false)
   assert.equal(cygnus.precipitationHourStartMs, (sunsetSec + 10_800) * 1000)
+  assert.equal(cygnus.schedulingEndMs, (sunsetSec + 10_800) * 1000 - 2 * 60 * 60 * 1000)
 })
 
 test('precipitation at least 80% anywhere from sunset to sunrise blocks the entire night', async () => {
@@ -340,7 +342,7 @@ test('NINA delivery uses the latest site forecast and two-hour cutoff', () => {
   )
 })
 
-test('missing clear run reason includes the closest window and failed weather values', async () => {
+test('cloudy hours alone do not hard-block the night', async () => {
   const sunsetSec = 1_800_000
   const result = await getTonightWeatherPermittedIntervalsFromSamples(
     [hour(sunsetSec, 22), hour(sunsetSec + 3600, 5), hour(sunsetSec + 7200, 18)],
@@ -349,8 +351,24 @@ test('missing clear run reason includes the closest window and failed weather va
     'UTC',
     0
   )
-  assert.equal(result.globalHardBlocked, true)
-  assert.match(result.globalHardBlockReason ?? '', /no 2-hour clear run/)
-  assert.match(result.globalHardBlockReason ?? '', /cloud 22%/)
-  assert.match(result.globalHardBlockReason ?? '', /Closest window/)
+  assert.equal(result.globalHardBlocked, false)
+  assert.equal(result.permittedIntervals.length, 1)
+})
+
+test('global permitted accepts a single remaining clear hour', () => {
+  const gateStartSec = 20 * 3600
+  const gateEndSec = 30 * 3600
+  const nowSec = 22 * 3600 + 1000
+  const permitted = evaluateGlobalTonightWeatherPermitted({
+    nowSec,
+    gateStartSec,
+    gateEndSec,
+    hours: [
+      hour(20 * 3600, 50),
+      hour(21 * 3600, 50),
+      hour(22 * 3600, 5),
+      hour(23 * 3600, 50),
+    ],
+  })
+  assert.equal(permitted, true)
 })

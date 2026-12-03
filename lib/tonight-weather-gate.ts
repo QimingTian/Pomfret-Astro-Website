@@ -4,8 +4,6 @@ import { getTonightSchedulingWindow } from '@/lib/sunrise-window'
 
 const KMH_TO_MS = 1 / 3.6
 
-/** Global hard gate: require this many consecutive fully weather-permitted night hours. */
-export const MIN_CONSECUTIVE_CLEAR_CLOUD_HOURS = 2
 export const TONIGHT_WEATHER_MAX_CLOUD_PERCENT = 10
 export const TONIGHT_WEATHER_MAX_PRECIP_PROBABILITY = 10
 export const NIGHTWIDE_PRECIPITATION_BLOCK_PROBABILITY = 80
@@ -104,16 +102,11 @@ export function evaluateGlobalTonightWeatherPermitted(input: {
     (!Number.isFinite(h.windSpeedMs) || h.windSpeedMs > TONIGHT_WEATHER_MAX_WIND_MS)
   ).length
   if (windOver10HourCount > 3) return false
-  let runStart: number | null = null
-  let runEnd = 0
   for (const h of gateHours) {
     if (!countsToward(h.hourStartSec) || !isHourWeatherPermitted(h)) continue
     const start = Math.max(h.hourStartSec, gateStartSec, nowSec)
     const end = Math.min(h.hourStartSec + 3600, cutoffSec)
-    if (end <= start) continue
-    if (runStart == null || start > runEnd) runStart = start
-    runEnd = end
-    if (runEnd - runStart >= MIN_CONSECUTIVE_CLEAR_CLOUD_HOURS * 3600) return true
+    if (end > start) return true
   }
   return false
 }
@@ -189,42 +182,12 @@ function globalWeatherBlockReason(
   timeZone: string,
   evaluatedAtMs: number
 ): string {
-  const failures = (hour: HourlyForecastSample) => {
-    const parts: string[] = []
-    if (!Number.isFinite(hour.cloudCover) || hour.cloudCover >= TONIGHT_WEATHER_MAX_CLOUD_PERCENT) {
-      parts.push(`cloud ${Number.isFinite(hour.cloudCover) ? `${hour.cloudCover}%` : 'unavailable'} (limit <${TONIGHT_WEATHER_MAX_CLOUD_PERCENT}%)`)
-    }
-    if (!Number.isFinite(hour.precipProbability) || hour.precipProbability >= TONIGHT_WEATHER_MAX_PRECIP_PROBABILITY) {
-      parts.push(`precipitation ${Number.isFinite(hour.precipProbability) ? `${hour.precipProbability}%` : 'unavailable'} (limit <${TONIGHT_WEATHER_MAX_PRECIP_PROBABILITY}%)`)
-    }
-    if (!Number.isFinite(hour.windSpeedMs) || hour.windSpeedMs > TONIGHT_WEATHER_MAX_WIND_MS) {
-      parts.push(`wind ${Number.isFinite(hour.windSpeedMs) ? `${hour.windSpeedMs.toFixed(1)} m/s` : 'unavailable'} (limit ≤${TONIGHT_WEATHER_MAX_WIND_MS} m/s)`)
-    }
-    if (!Number.isFinite(hour.snowfallCm) || hour.snowfallCm > 0) {
-      parts.push(`snowfall ${Number.isFinite(hour.snowfallCm) ? `${hour.snowfallCm} cm` : 'unavailable'} (limit 0 cm)`)
-    }
-    return parts
-  }
   const stamp = new Date(evaluatedAtMs).toLocaleString('en-US', { timeZone, dateStyle: 'short', timeStyle: 'short' })
   const highWind = checkedHours.filter((h) => !Number.isFinite(h.windSpeedMs) || h.windSpeedMs > TONIGHT_WEATHER_MAX_WIND_MS)
   if (highWind.length > 3) {
     return `Global weather trigger: wind >${TONIGHT_WEATHER_MAX_WIND_MS} m/s in ${highWind.length} night hours (${highWind.map((h) => `${localHourLabel(h.hourStartSec, timeZone)}: ${Number.isFinite(h.windSpeedMs) ? `${h.windSpeedMs.toFixed(1)} m/s` : 'unavailable'}`).join(', ')}). Forecast checked ${stamp}.`
   }
-  const sorted = [...checkedHours].sort((a, b) => a.hourStartSec - b.hourStartSec)
-  let best: { start: HourlyForecastSample; failures: string[]; score: number } | null = null
-  for (let i = 0; i + 1 < sorted.length; i += 1) {
-    const first = sorted[i]!
-    const second = sorted[i + 1]!
-    if (second.hourStartSec - first.hourStartSec !== 3600) continue
-    const failed = [
-      ...failures(first).map((reason) => `${localHourLabel(first.hourStartSec, timeZone)}: ${reason}`),
-      ...failures(second).map((reason) => `${localHourLabel(second.hourStartSec, timeZone)}: ${reason}`),
-    ]
-    if (failed.length > 0 && (!best || failed.length < best.score)) best = { start: first, failures: failed, score: failed.length }
-  }
-  if (!best) return `Global weather trigger: no consecutive forecast hours available to evaluate. Forecast checked ${stamp}.`
-  const endLabel = localHourLabel(best.start.hourStartSec + 7200, timeZone)
-  return `Global weather trigger: no ${MIN_CONSECUTIVE_CLEAR_CLOUD_HOURS}-hour clear run. Closest window ${localHourLabel(best.start.hourStartSec, timeZone)}–${endLabel} failed: ${best.failures.join('; ')}. Forecast checked ${stamp}.`
+  return `Global weather trigger: night blocked. Forecast checked ${stamp}.`
 }
 
 /** Build the scheduler's weather decision from the exact forecast snapshot used by the schedule UI. */
@@ -270,24 +233,11 @@ export async function getTonightWeatherPermittedIntervalsFromSamples(
       endMs: Math.min((h.hourStartSec + 3600) * 1000, schedulingEndMs),
     }))
     .filter((interval) => interval.endMs > interval.startMs)
-  let clearRunStart: number | null = null
-  let clearRunEnd = 0
-  let hasClearRun = false
-  for (const iv of permittedIntervals) {
-    const start = Math.max(iv.startMs, nowMs, nightStartMs)
-    if (iv.endMs <= start) continue
-    if (clearRunStart == null || start > clearRunEnd) clearRunStart = start
-    clearRunEnd = iv.endMs
-    if (clearRunEnd - clearRunStart >= MIN_CONSECUTIVE_CLEAR_CLOUD_HOURS * 3600_000) {
-      hasClearRun = true
-      break
-    }
-  }
   const usableHours = checkedHours.filter((h) =>
     h.hourStartSec * 1000 < schedulingEndMs && (h.hourStartSec + 3600) * 1000 > Math.max(nowMs, nightStartMs)
   )
   const highWindHours = usableHours.filter((h) => !Number.isFinite(h.windSpeedMs) || h.windSpeedMs > TONIGHT_WEATHER_MAX_WIND_MS).length
-  const globalHardBlocked = severePrecipitationHour != null || highWindHours > 3 || !hasClearRun
+  const globalHardBlocked = severePrecipitationHour != null || highWindHours > 3
 
   return {
     status: 'ok',
@@ -302,24 +252,18 @@ export async function getTonightWeatherPermittedIntervalsFromSamples(
     globalHardBlockReason: globalHardBlocked
       ? severePrecipitationHour
         ? `Global weather trigger: precipitation probability ${severePrecipitationHour.precipProbability}% at ${localHourLabel(severePrecipitationHour.hourStartSec, timeZone)} is at least 80% during the sunset-to-sunrise night. Entire night blocked.`
-        : highWindHours > 3
-        ? globalWeatherBlockReason(usableHours, timeZone, nowMs)
-        : precipitationHour
-          ? `Global weather trigger: no 2-hour clear run ends at least 2 hours before precipitation ≥${TONIGHT_WEATHER_MAX_PRECIP_PROBABILITY}% at ${localHourLabel(precipitationHour.hourStartSec, timeZone)}.`
-          : globalWeatherBlockReason(usableHours, timeZone, nowMs)
+        : globalWeatherBlockReason(usableHours, timeZone, nowMs)
       : '',
   }
 }
 
 /**
  * Rule: precipitation probability >=80% in any sunset-to-sunrise forecast hour blocks the night.
- * Otherwise, current site's nautical dusk -> nautical dawn schedule needs a continuous
- * MIN_CONSECUTIVE_CLEAR_CLOUD_HOURS passing hourly weather checks, a two-hour finish buffer
- * before precipitation >=10%, and no more than three usable high-wind hours.
+ * Otherwise keep a two-hour finish buffer before precipitation >=10%, and no more than three
+ * usable high-wind hours. Sessions still place only into weather-permitted hours.
  *
- * Forward-looking global gate: before sunset, all forecast night hours count. After sunset (already
- * in night), hours that have fully ended (hour end <= now) do not count toward (1)-(3) — only
- * remaining night matters, so a bad hour in the past cannot veto the rest of the night.
+ * Forward-looking wind gate: before sunset, all forecast night hours count. After sunset,
+ * hours that have fully ended do not count — a bad past hour cannot veto the rest of the night.
  */
 export async function evaluateTonightWeatherGate(): Promise<TonightWeatherGateResult> {
   const intervals = await getTonightWeatherPermittedIntervals()
@@ -330,7 +274,7 @@ export async function evaluateTonightWeatherGate(): Promise<TonightWeatherGateRe
     status: intervals.globalHardBlocked ? 'not_permitted' : 'permitted',
     reason: intervals.globalHardBlocked
       ? intervals.globalHardBlockReason ?? 'Tonight blocked by global weather trigger.'
-      : 'At least two continuous weather-permitted hours remain before the forecast precipitation cutoff.',
+      : 'Tonight is not blocked by severe precipitation or high-wind hours.',
   }
 }
 

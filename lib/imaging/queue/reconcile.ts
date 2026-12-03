@@ -307,6 +307,13 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
 
     for (const item of fifoItems) {
       if (item.kind === 'active_project') {
+        // Already placed in the pre-FIFO head pass with full-night free. Re-running here
+        // against altitude-hold-gapped fifoFree can produce zero plans and clear the
+        // scheduled subs that pass just created (e.g. mosaic after first panel completed).
+        if (activeProject?.id === item.project.id) {
+          await refreshProjectReservations(item.project.id)
+          continue
+        }
         if (hasInProgressSessionTonight(item.project, nightKey)) {
           await refreshProjectReservations(item.project.id)
           continue

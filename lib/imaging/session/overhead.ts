@@ -1,7 +1,7 @@
 import { hourAngleDeg, localSiderealTimeHours } from '@/lib/mount-gem-angles'
 
-/** DSO / project base overhead when imaging is ≥ 1 hour (slew / settle / focus buffer). */
-export const DSO_SESSION_OVERHEAD_SEC = 60 * 60
+/** DSO / project base overhead when imaging is ≥ 1 hour (no cooling). */
+export const DSO_SESSION_OVERHEAD_SEC = 50 * 60
 
 /**
  * Imaging below this threshold uses {@link DSO_SHORT_SESSION_OVERHEAD_SEC} as the base
@@ -9,7 +9,7 @@ export const DSO_SESSION_OVERHEAD_SEC = 60 * 60
  */
 export const DSO_SHORT_SESSION_IMAGING_THRESHOLD_SEC = 60 * 60
 
-/** DSO / project base overhead when imaging is under one hour. */
+/** DSO / project base overhead when imaging is under one hour (no cooling). */
 export const DSO_SHORT_SESSION_OVERHEAD_SEC = 15 * 60
 
 /** Extra when the planned session block crosses the local meridian. */
@@ -21,15 +21,26 @@ export const DSO_EXTRA_FILTER_OVERHEAD_SEC = 5 * 60
 /** Extra scheduling allowance for a DSO sub-session with dithering enabled. */
 export const DSO_DITHER_OVERHEAD_SEC = 5 * 60
 
-/** Credit when CoolCamera is omitted (No Cooling) — cooler settle time not needed. */
-export const DSO_NO_COOLING_OVERHEAD_CREDIT_SEC = 10 * 60
+/** Added when CoolCamera runs (target °C set). No Cooling omits this. */
+export const DSO_COOLING_OVERHEAD_SEC = 10 * 60
 
-/** Base overhead only — short sessions (< 1 h imaging) get 15 min; otherwise 60 min. */
+/** @deprecated Use {@link DSO_COOLING_OVERHEAD_SEC}; kept for older imports. */
+export const DSO_NO_COOLING_OVERHEAD_CREDIT_SEC = DSO_COOLING_OVERHEAD_SEC
+
+/** Base overhead only — short sessions (< 1 h imaging) get 15 min; otherwise 50 min. */
 export function dsoSessionBaseOverheadSeconds(imagingSeconds: number): number {
   const imaging = Number.isFinite(imagingSeconds) ? Math.max(0, imagingSeconds) : 0
   return imaging < DSO_SHORT_SESSION_IMAGING_THRESHOLD_SEC
     ? DSO_SHORT_SESSION_OVERHEAD_SEC
     : DSO_SESSION_OVERHEAD_SEC
+}
+
+/**
+ * Cooler settle allowance. `null` = No Cooling (0).
+ * Number or `undefined` (legacy default) = cooled (+10 min).
+ */
+export function dsoCoolingOverheadSeconds(cameraCoolingTempC?: number | null): number {
+  return cameraCoolingTempC === null ? 0 : DSO_COOLING_OVERHEAD_SEC
 }
 
 /** Variable star: total = (N × 0.5 h block) + overhead; stripped when building NINA JSON. */
@@ -114,7 +125,7 @@ export type DsoSessionOverheadInput = {
   filterPlans: DsoOverheadFilterPlan[]
   ditherEnabled?: boolean
   /**
-   * Target °C, or `null` for No Cooling (−{@link DSO_NO_COOLING_OVERHEAD_CREDIT_SEC}).
+   * Target °C (+{@link DSO_COOLING_OVERHEAD_SEC}), or `null` for No Cooling (no add-on).
    * `undefined` keeps the cooled-session overhead (legacy / default).
    */
   cameraCoolingTempC?: number | null
@@ -169,11 +180,11 @@ export function imagingSecondsFromFilterPlans(filterPlans: DsoOverheadFilterPlan
 
 /**
  * DSO / project session overhead:
- *   60 min base when imaging ≥ 1 h; 15 min base when imaging < 1 h
+ *   50 min base when imaging ≥ 1 h; 15 min base when imaging < 1 h
+ * + 10 min when cooling is enabled (`cameraCoolingTempC !== null`)
  * + 5 min × (distinctFilters − 1) when more than one filter
  * + 5 min when dithering is enabled
  * + 15 min if the provisional session crosses the meridian
- * − 10 min when cameraCoolingTempC is explicitly null (No Cooling)
  *
  * Without startMs or raHours, meridian flip is omitted (form / queue submit estimates).
  */
@@ -185,14 +196,12 @@ export function dsoSessionOverheadSeconds(input: DsoSessionOverheadInput): numbe
   const filterCount = distinctFiltersWithFrames(input.filterPlans)
   const filterExtra =
     filterCount > 1 ? (filterCount - 1) * DSO_EXTRA_FILTER_OVERHEAD_SEC : 0
-  const noCoolingCredit =
-    input.cameraCoolingTempC === null ? DSO_NO_COOLING_OVERHEAD_CREDIT_SEC : 0
   const baseAndFilters = Math.max(
     0,
     dsoSessionBaseOverheadSeconds(imaging) +
+      dsoCoolingOverheadSeconds(input.cameraCoolingTempC) +
       filterExtra +
-      (input.ditherEnabled === true ? DSO_DITHER_OVERHEAD_SEC : 0) -
-      noCoolingCredit
+      (input.ditherEnabled === true ? DSO_DITHER_OVERHEAD_SEC : 0)
   )
 
   const startMs = input.startMs

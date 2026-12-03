@@ -13,7 +13,7 @@ test('projectSubSessionWindowEndMs uses planned start plus dynamic overhead', ()
     plannedStartIso: '2026-05-20T05:00:00.000Z',
   }
   const start = Date.parse(night.plannedStartIso!)
-  // 10 min imaging (< 1 h) → 15 min short-session base (no meridian flip without raHours).
+  // 10 min imaging (< 1 h) → 15 min base + 10 min default cooling (no meridian without raHours).
   const end = projectSubSessionWindowEndMs(night)
-  assert.equal(end, start + (10 * 60 + 15 * 60) * 1000)
+  assert.equal(end, start + (10 * 60 + 15 * 60 + 10 * 60) * 1000)
 })

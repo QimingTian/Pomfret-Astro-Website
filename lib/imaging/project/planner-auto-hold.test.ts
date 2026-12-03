@@ -35,7 +35,7 @@ function samplePlan(): ProjectTonightPlan {
     filterPlansTonight: [{ filterName: 'R', exposureSeconds: 600, count: 2 }],
     plannedStartIso: '2026-06-05T05:50:10.265Z',
     plannedEndIso: '2026-06-05T07:20:10.265Z',
-    durationSeconds: 2 * 600 + 15 * 60, // 20 min imaging (< 1 h) → 15 min short-session base
+    durationSeconds: 2 * 600 + 15 * 60 + 10 * 60, // 20 min imaging → 15 base + 10 cooling
     scheduleReasons: ['test'],
   }
 }

@@ -41,6 +41,7 @@ import {
 import { projectAltitudeHoldIntervals } from '@/lib/imaging-project-altitude-hold'
 import {
   DSO_DITHER_OVERHEAD_SEC,
+  dsoCoolingOverheadSeconds,
   dsoSessionBaseOverheadSeconds,
   dsoSessionOverheadSeconds,
 } from '@/lib/imaging-session-overhead'
@@ -86,6 +87,7 @@ export type ProjectTonightPlan = {
 function sessionBaseOverheadMs(project: ImagingProject, imagingSec: number): number {
   return (
     (dsoSessionBaseOverheadSeconds(imagingSec) +
+      dsoCoolingOverheadSeconds(project.cameraCoolingTempC) +
       (project.ditherEnabled === true ? DSO_DITHER_OVERHEAD_SEC : 0)) *
     1000
   )

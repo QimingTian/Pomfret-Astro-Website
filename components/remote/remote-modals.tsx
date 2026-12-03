@@ -218,7 +218,7 @@ export function RemoteModals({
           <div
             role="dialog"
             aria-labelledby="night-picker-title"
-            className="flex max-h-[85vh] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-xl border border-gray-700 bg-[#09090a] p-6"
+            className="flex max-h-[min(28rem,75vh)] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-xl border border-gray-700 bg-[#09090a] p-5"
           >
             <h2 id="night-picker-title" className="shrink-0 text-lg font-semibold text-white">
               {nightPickerPurpose === 'download' ? 'Select session to download' : 'Select session'}
@@ -255,11 +255,11 @@ export function RemoteModals({
                 )
               }
               return (
-                <div className="mt-4 min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden pr-1">
+                <div className="mt-3 min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
                 {pickerNights.length === 0 ? (
                   <p className="text-sm text-gray-400 py-2">No Session Scheduled</p>
                 ) : (
-                <ul className="max-h-48 space-y-2 overflow-y-auto sm:max-h-64">
+                <ul className="space-y-2">
                   {pickerNights.map((night) => (
                     <li key={night.id} className="min-w-0">
                       {nightPickerPurpose === 'download' ? (
@@ -328,8 +328,8 @@ export function RemoteModals({
                 )}
                 {showProjectProgress && (
                   <>
-                    <h2 className="text-lg font-semibold text-white">Project progress</h2>
-                    <div className="max-h-64 space-y-3 overflow-y-auto overflow-x-hidden sm:max-h-80">
+                    <h2 className="text-base font-semibold text-white">Project progress</h2>
+                    <div className="space-y-2.5">
                       {projectFilterProgress.map((filter, filterIndex) => {
                         const captured = editingProjectProgress
                           ? Number(projectProgressDraft[filterIndex] ?? filter.captured) || 0
@@ -365,7 +365,7 @@ export function RemoteModals({
                               </span>
                             </div>
                             <div
-                              className="flex h-2.5 w-full min-w-0 overflow-hidden rounded-full"
+                              className="flex h-2 w-full min-w-0 overflow-hidden rounded-full"
                               role="progressbar"
                               aria-valuenow={filter.captured}
                               aria-valuemin={0}
@@ -388,7 +388,7 @@ export function RemoteModals({
                 </div>
               )
             })()}
-            <div className="mt-4 flex shrink-0 justify-start gap-2">
+            <div className="mt-3 flex shrink-0 justify-start gap-2">
               <button
                 type="button"
                 onClick={() => {

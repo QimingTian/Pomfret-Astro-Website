@@ -305,7 +305,7 @@ export default function PlanPage() {
       if (viewerSource.catalogLabels === false) {
         params.set('labels', '0')
       }
-      params.set('eng', '20260302d')
+      params.set('eng', '20260302e')
       return `/stellarium/engine.html?${params.toString()}`
     },
     [site.weatherLat, site.weatherLon, site.elevationMeters, currentSiteKey],
@@ -351,7 +351,8 @@ export default function PlanPage() {
         setStelReady(true)
         setHasViewerInitialized(true)
         setViewerReady(true)
-        /* Same as original: drop old iframe after crossfade, then load Sharpless. */
+        /* Original timing: drop old iframe after crossfade. Sharpless only after
+         * React has actually unmounted the old WASM (separate turn). */
         window.setTimeout(() => {
           if (activeViewerSlotRef.current !== slot || pendingViewerSlotRef.current !== null) return
           setViewerSources((prev) => {
@@ -359,14 +360,23 @@ export default function PlanPage() {
             next[1 - slot] = null
             return next
           })
-          try {
-            nextFrame.contentWindow?.postMessage(
-              { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
-              '*',
-            )
-          } catch {
-            /* ignore */
-          }
+          window.setTimeout(() => {
+            if (activeViewerSlotRef.current !== slot || pendingViewerSlotRef.current !== null) return
+            try {
+              const enable = (
+                nextFrame.contentWindow as (Window & { pomfretEnableCatalogLabels?: () => void }) | null
+              )?.pomfretEnableCatalogLabels
+              if (typeof enable === 'function') enable()
+              else {
+                nextFrame.contentWindow?.postMessage(
+                  { source: 'pomfret-atlas', type: 'enable-catalog-labels' },
+                  '*',
+                )
+              }
+            } catch {
+              /* ignore */
+            }
+          }, 400)
         }, 350)
       }
       if (d.type === 'selection-info') {
@@ -1102,12 +1112,12 @@ export default function PlanPage() {
     setSurveySwapPending(true)
     setStelReady(false)
 
-    /* Drop Sharpless on the live engine so dual-iframe warm-up matches pre-labels memory. */
+    /* Sync-remove Sharpless before the second WASM starts (postMessage can race). */
     try {
-      iframeRef.current?.contentWindow?.postMessage(
-        { source: 'pomfret-atlas', type: 'disable-catalog-labels' },
-        '*',
-      )
+      const disable = (
+        iframeRef.current?.contentWindow as (Window & { pomfretDisableCatalogLabels?: () => void }) | null
+      )?.pomfretDisableCatalogLabels
+      disable?.()
     } catch {
       /* ignore */
     }

@@ -39,77 +39,6 @@
   var surveyUrl = surveyUrls[survey === 'none' ? 'dss' : survey]
   var canvas = document.getElementById('stel-canvas')
 
-  /* Track engine XHRs (HiPS tiles via emscripten wget). Dual-engine swaps were
-   * OOBing inside http.onload → HEAPU8.set; parent must abort before unmount. */
-  var pomfretOpenXhrs = []
-  var pomfretShuttingDown = false
-  var pomfretIgnoreTileLoads = false
-  ;(function patchXhrForShutdown () {
-    try {
-      var proto = XMLHttpRequest.prototype
-      var origSend = proto.send
-      proto.send = function () {
-        var xhr = this
-        if (!pomfretShuttingDown && !pomfretIgnoreTileLoads) {
-          pomfretOpenXhrs.push(xhr)
-          var cleanup = function () {
-            var i = pomfretOpenXhrs.indexOf(xhr)
-            if (i >= 0) pomfretOpenXhrs.splice(i, 1)
-          }
-          try { xhr.addEventListener('loadend', cleanup) } catch (_) {}
-        }
-        return origSend.apply(this, arguments)
-      }
-      /* Emscripten assigns http.onload directly. Wrap setters so a single WASM OOB
-       * inside tile decode cannot cascade through every in-flight HiPS response. */
-      var onloadMap = typeof WeakMap === 'function' ? new WeakMap() : null
-      if (onloadMap) {
-        Object.defineProperty(proto, 'onload', {
-          configurable: true,
-          enumerable: true,
-          get: function () { return onloadMap.get(this) || null },
-          set: function (fn) {
-            var xhr = this
-            var wrapped = function (ev) {
-              if (pomfretShuttingDown || pomfretIgnoreTileLoads) return
-              try {
-                return typeof fn === 'function' ? fn.call(xhr, ev) : undefined
-              } catch (err) {
-                pomfretIgnoreTileLoads = true
-                pomfretAbortOpenXhrs()
-                console.warn('[pomfret-stellarium] tile onload aborted after WASM fault', err)
-              }
-            }
-            onloadMap.set(xhr, wrapped)
-          }
-        })
-      }
-    } catch (_) {}
-  })()
-
-  function pomfretAbortOpenXhrs () {
-    var list = pomfretOpenXhrs.splice(0, pomfretOpenXhrs.length)
-    for (var i = 0; i < list.length; i++) {
-      try { list[i].abort() } catch (_) {}
-    }
-  }
-
-  /* Synchronous — parent calls this before unmounting the iframe. */
-  window.pomfretShutdownEngine = function pomfretShutdownEngine () {
-    pomfretShuttingDown = true
-    pomfretIgnoreTileLoads = true
-    try {
-      var stel = window.stel
-      var core = stel && stel.core
-      if (core) {
-        try { if (core.dss) core.dss.visible = false } catch (_) {}
-        try { if (core.milkyway) core.milkyway.visible = false } catch (_) {}
-        try { core.time_speed = 0 } catch (_) {}
-      }
-    } catch (_) {}
-    pomfretAbortOpenXhrs()
-  }
-
   function sizeCanvas () {
     var dpr = window.devicePixelRatio || 1
     var w = Math.max(1, Math.floor(window.innerWidth * dpr))
@@ -286,10 +215,6 @@
             window.parent.postMessage({ source: 'pomfret-stellarium', type: 'visual-ready', epoch: viewEpoch }, '*')
           }
         } catch (_) {}
-        /* Primary viewer (labels not disabled): load Sharpless labels after tiles. */
-        if (pomfretCatalogLabelsAllowed) {
-          setTimeout(function () { pomfretLoadCatalogLabels() }, 500)
-        }
       }, hasTile ? 600 : 0)
     }, 100)
 
@@ -432,8 +357,6 @@
           id = String(sel.id != null ? sel.id : '')
         } catch (_) {}
         var rows = []
-        var raHours = null
-        var decDeg = null
         try {
           if (sel.type) rows.push({ label: 'Object type', value: String(sel.type) })
         } catch (_) {}
@@ -445,13 +368,6 @@
           if (pr && pr.length >= 3) {
             var rdLine = pomfretSexagesimalRaDec(stel, pr)
             if (rdLine) rows.push({ label: POMFRET_INFO_LABELS.radec, value: rdLine })
-            if (stel.c2s) {
-              try {
-                var sRad = stel.c2s([pr[0], pr[1], pr[2], pr[3] || 0])
-                raHours = (((sRad[0] * 12) / Math.PI) % 24 + 24) % 24
-                decDeg = (sRad[1] * 180) / Math.PI
-              } catch (_) {}
-            }
             if (obs && stel.convertFrame && stel.c2s) {
               var vOa = stel.convertFrame(obs, 'ICRF', 'OBSERVED', [pr[0], pr[1], pr[2], pr[3] || 0])
               var spa = stel.c2s(vOa)
@@ -488,16 +404,7 @@
           }
         } catch (_) {}
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage({
-            source: 'pomfret-stellarium',
-            type: 'selection-info',
-            payload: {
-              id: id,
-              rows: rows,
-              raHours: raHours != null && isFinite(raHours) ? raHours : null,
-              decDeg: decDeg != null && isFinite(decDeg) ? decDeg : null,
-            },
-          }, '*')
+          window.parent.postMessage({ source: 'pomfret-stellarium', type: 'selection-info', payload: { id: id, rows: rows } }, '*')
         }
       } catch (_) {}
     }
@@ -524,6 +431,8 @@
     var pomfretCatalogLabelsGeo = null
     var pomfretCatalogLabelsData = null
     var pomfretCatalogLabelsVisible = false
+    /* labels=0 during survey warm-up; parent enables only after the old iframe is gone. */
+    var pomfretCatalogLabelsAllowed = params.get('labels') !== '0'
     var pomfretTrajTimer = null
     var pomfretShowAlt30 = false
     var pomfretShowOrbit = false
@@ -575,13 +484,6 @@
       pomfretTrajGeo = null
     }
 
-    /* Sharpless labels: loading GeoJSON into two live WASM engines at once (survey
-     * swap while zoomed, FOV≤55) triggers "memory access out of bounds" and kills
-     * the tab. Warming iframes pass labels=0; parent enables after the old engine dies. */
-    var pomfretCatalogLabelsAllowed = params.get('labels') !== '0'
-    var pomfretCatalogLabelsBroken = false
-    var pomfretCatalogLabelsLoadStarted = false
-
     function pomfretRemoveCatalogLabels () {
       var lay = pomfretOverlayLayer
       if (!pomfretCatalogLabelsGeo) return
@@ -592,7 +494,7 @@
 
     /* Sharpless (and future catalog) Point titles. Gated by FOV so wide sky stays clean. */
     function pomfretRefreshCatalogLabels () {
-      if (!pomfretCatalogLabelsAllowed || pomfretCatalogLabelsBroken) return
+      if (!pomfretCatalogLabelsAllowed) return
       var fovDeg = 90
       try {
         if (core && typeof core.fov === 'number') fovDeg = core.fov / DD2R
@@ -615,16 +517,12 @@
         pomfretCatalogLabelsGeo = g
         pomfretCatalogLabelsVisible = true
       } catch (err) {
-        pomfretCatalogLabelsBroken = true
-        pomfretCatalogLabelsGeo = null
-        pomfretCatalogLabelsVisible = false
         console.warn('[pomfret-stellarium] catalog labels geojson failed', err)
       }
     }
 
     function pomfretLoadCatalogLabels () {
-      if (!pomfretCatalogLabelsAllowed || pomfretCatalogLabelsBroken || pomfretCatalogLabelsLoadStarted) return
-      pomfretCatalogLabelsLoadStarted = true
+      if (!pomfretCatalogLabelsAllowed) return
       try {
         fetch('/stellarium/catalog-labels.json')
           .then(function (r) {
@@ -632,7 +530,7 @@
             return r.json()
           })
           .then(function (data) {
-            if (pomfretCatalogLabelsBroken) return
+            if (!pomfretCatalogLabelsAllowed) return
             pomfretCatalogLabelsData = data
             pomfretRefreshCatalogLabels()
           })
@@ -654,6 +552,8 @@
       pomfretCatalogLabelsAllowed = false
       pomfretRemoveCatalogLabels()
     }
+    window.pomfretDisableCatalogLabels = pomfretDisableCatalogLabels
+    window.pomfretEnableCatalogLabels = pomfretEnableCatalogLabels
 
     function pomfretSelId (sel) {
       try { return String(sel && sel.id != null ? sel.id : '') } catch (_) { return '' }
@@ -869,10 +769,6 @@
       }
       if (data.type === 'disable-catalog-labels') {
         pomfretDisableCatalogLabels()
-        return
-      }
-      if (data.type === 'shutdown') {
-        window.pomfretShutdownEngine && window.pomfretShutdownEngine()
       }
     }
     try {
@@ -884,13 +780,13 @@
     } catch (_) {}
 
     /* Catalog Point labels appear once FOV is tight enough to hunt nebulae.
-     * Defer until after first tiles so survey-swap warmups (labels=0) never
-     * inject GeoJSON into a second live WASM alongside the still-visible engine. */
+     * Survey warm-up iframes use labels=0 and stay quiet until parent enables. */
     try {
       core.change && core.change('fov', function () {
         try { pomfretRefreshCatalogLabels() } catch (_) {}
       })
     } catch (_) {}
+    if (pomfretCatalogLabelsAllowed) pomfretLoadCatalogLabels()
 
     setTimeout(function () {
       try {

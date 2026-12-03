@@ -1,8 +1,21 @@
 import { parseProjectNightSubId } from '@/lib/imaging-project-ids'
-import { getProjectByNightSubId, listProjects } from '@/lib/imaging-project-store'
+import {
+  getProjectById,
+  getProjectByNightSubId,
+  listProjects,
+} from '@/lib/imaging-project-store'
 import { reconcilePendingScheduleStatus } from '@/lib/imaging-queue-reconcile'
-import { getRequestById, listAll } from '@/lib/imaging-queue-store'
+import {
+  getRequestById,
+  listAll,
+  patchRequestScheduleInsight,
+  type ImagingRequest,
+} from '@/lib/imaging-queue-store'
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
+import {
+  appendEmergencyStopHeldSessionIds,
+  isEmergencyStopBlocking,
+} from '@/lib/imaging/session/emergency-stop'
 import {
   acknowledgeFailedSubTonightAutoHold,
   ensureFailedSubTonightAutoHoldAckLoaded,
@@ -16,6 +29,9 @@ import {
 
 const QUEUE_HOLDABLE = new Set(['pending', 'scheduled'])
 const NIGHT_HOLDABLE = new Set(['planned', 'scheduled'])
+
+export const EMERGENCY_STOP_SUBMIT_HOLD_REASON =
+  'On hold while observatory emergency stop is active.'
 
 /**
  * Hold waiting work for ESTOP. Does not reconcile — callers must arm ESTOP first so
@@ -41,6 +57,56 @@ export async function applyEmergencyStopHolds(): Promise<string[]> {
   }
 
   return heldSessionIds
+}
+
+/**
+ * Queue POST while ESTOP is armed/stopped: hold the new single-night session (and any
+ * already-minted project nights) and track ids so clear resumes them. Returns whether
+ * the submit was diverted onto hold (caller should skip normal scheduling).
+ */
+export async function holdSubmittedSessionIfEmergencyStopBlocking(
+  sessionId: string
+): Promise<{ held: boolean; row: ImagingRequest | undefined }> {
+  if (!(await isEmergencyStopBlocking())) {
+    return { held: false, row: await getRequestById(sessionId) }
+  }
+
+  const row = await getRequestById(sessionId)
+  if (!row) return { held: false, row: undefined }
+
+  const skip = { skipReconcile: true as const, reason: EMERGENCY_STOP_SUBMIT_HOLD_REASON }
+  const trackedIds: string[] = []
+
+  if (row.projectMode) {
+    const project = await getProjectById(sessionId)
+    if (project) {
+      for (const night of project.nights) {
+        if (!NIGHT_HOLDABLE.has(night.status)) continue
+        const result = await setProjectNightOnHold(project.id, night.id, night, skip)
+        if ('ok' in result) trackedIds.push(night.id)
+      }
+    }
+    await patchRequestScheduleInsight(sessionId, {
+      status: 'unscheduled',
+      plannedStartIso: null,
+      reasons: [EMERGENCY_STOP_SUBMIT_HOLD_REASON],
+    })
+    if (trackedIds.length > 0) {
+      await appendEmergencyStopHeldSessionIds(trackedIds)
+    }
+    return { held: true, row: await getRequestById(sessionId) }
+  }
+
+  if (!QUEUE_HOLDABLE.has(row.status)) {
+    return { held: row.status === 'on_hold', row }
+  }
+
+  const result = await setQueueSessionOnHold(sessionId, skip)
+  if (!('ok' in result)) {
+    return { held: false, row: await getRequestById(sessionId) }
+  }
+  await appendEmergencyStopHeldSessionIds([sessionId])
+  return { held: true, row: await getRequestById(sessionId) }
 }
 
 /** Release ESTOP-tracked holds. Does not reconcile — caller owns a single replan. */

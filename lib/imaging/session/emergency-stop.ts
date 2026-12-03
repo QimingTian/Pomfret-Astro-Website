@@ -364,6 +364,22 @@ export async function updateEmergencyStopHeldSessionIds(
   })
 }
 
+/** Merge newly held ids into the active ESTOP lock (submit-after-arm, refresh holds). */
+export async function appendEmergencyStopHeldSessionIds(
+  sessionIds: string[]
+): Promise<string[] | null> {
+  const incoming = sessionIds.filter((id) => typeof id === 'string' && id.trim())
+  if (incoming.length === 0) return null
+  let merged: string[] | null = null
+  const result = await compareAndWriteState((current) => {
+    if (!current) return 'abort'
+    if (current.phase !== 'stopping' && current.phase !== 'stopped') return 'abort'
+    merged = Array.from(new Set([...current.heldSessionIds, ...incoming]))
+    return { ...current, heldSessionIds: merged }
+  })
+  return result === 'ok' ? merged : null
+}
+
 /** Returns true only the first time this queueId is marked delivered (CAS). */
 export async function markEmergencyStopDelivered(queueId: string): Promise<boolean> {
   let marked = false

@@ -19,6 +19,8 @@ export type ProjectNightHoldFromStatus = 'planned' | 'scheduled'
 export type SessionHoldOptions = {
   /** Batch ESTOP hold/release: one reconcile at the end instead of per row. */
   skipReconcile?: boolean
+  /** Overrides the default "On hold by admin." schedule reason. */
+  reason?: string
 }
 
 const QUEUE_HOLDABLE = new Set<ImagingRequestStatus>(['pending', 'scheduled'])
@@ -39,13 +41,18 @@ export async function setQueueSessionOnHold(
 
   const updated = await patchRequestOnHold(sessionId, {
     fromStatus: current.status as QueueHoldFromStatus,
+    ...(options?.reason ? { reason: options.reason } : {}),
   })
   if (!updated) return { error: 'Could not hold session.' }
 
   void appendAuditLog({
     kind: 'queue.on_hold',
     message: `Session placed on hold: ${updated.target} (${sessionId}).`,
-    detail: { sessionId, previousStatus: current.status },
+    detail: {
+      sessionId,
+      previousStatus: current.status,
+      ...(options?.reason ? { reason: options.reason } : {}),
+    },
   })
   if (!options?.skipReconcile) await reconcilePendingScheduleStatus({ force: true })
   return { ok: true }

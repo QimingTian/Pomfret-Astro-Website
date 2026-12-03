@@ -506,20 +506,22 @@ export async function patchRequestAdminForceRun(
 
 export async function patchRequestOnHold(
   id: string,
-  input: { fromStatus: 'pending' | 'scheduled' }
+  input: { fromStatus: 'pending' | 'scheduled'; reason?: string }
 ): Promise<ImagingRequest | undefined> {
   await ensureLoadedFromDisk()
   const mem = getMemory()
   const idx = mem.findIndex((r) => r.id === id)
   if (idx === -1) return undefined
   const current = mem[idx]!
+  const reason =
+    typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : 'On hold by admin.'
   const next: ImagingRequest = {
     ...current,
     status: 'on_hold',
     onHoldFromStatus: input.fromStatus,
     plannedStartIso: null,
     adminForceRunUntilIso: null,
-    scheduleReasons: ['On hold by admin.'],
+    scheduleReasons: [reason],
     updatedAt: nowIso(),
   }
   delete (next as { scheduleStatus?: unknown }).scheduleStatus

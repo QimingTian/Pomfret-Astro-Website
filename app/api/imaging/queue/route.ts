@@ -58,6 +58,7 @@ import { listBoardEntries } from '@/lib/imaging-session-board'
 import { applyAdminClosedWindowsToFree, getAdminClosedWindowsInRange } from '@/lib/admin-closed-window-store'
 import { subtractOccupiedFromFree } from '@/lib/imaging-queue-free-intervals'
 import { collectInProgressBoardOccupancy } from '@/lib/imaging/queue/in-progress-board-occupancy'
+import { holdSubmittedSessionIfEmergencyStopBlocking } from '@/lib/imaging-emergency-stop-holds'
 
 export const runtime = 'nodejs'
 
@@ -396,6 +397,25 @@ export async function POST(request: NextRequest) {
       },
       201
     )
+  }
+
+  const estopHold = await holdSubmittedSessionIfEmergencyStopBlocking(result.id)
+  if (estopHold.held) {
+    void appendAuditLog({
+      kind: 'queue.created',
+      message: `Imaging session queued: ${result.target} (${result.id}).`,
+      detail: queueCreatedAuditDetail(result),
+    })
+    void appendAuditLog({
+      kind: 'queue.on_hold',
+      message: `Session held on submit: ${result.target} (${result.id}) — emergency stop active.`,
+      detail: { id: result.id, target: result.target, reason: 'emergency_stop_active' },
+    })
+    const finalRow = estopHold.row ?? (await getRequestById(result.id)) ?? result
+    if (finalRow.userId) {
+      void recordMemberSessionHistory(finalRow.userId, memberSessionHistoryRowFromQueue(finalRow))
+    }
+    return withImagingCors({ ok: true as const, request: toPublicImagingRequest(finalRow) }, 201)
   }
 
   const [pendingNow, weatherIntervals, board] = await Promise.all([

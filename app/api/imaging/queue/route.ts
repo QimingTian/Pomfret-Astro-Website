@@ -190,7 +190,11 @@ export async function POST(request: NextRequest) {
           : 'raw_zip',
     ditherEnabled: imagingSequenceTemplate(b.sessionType) === 'dso' && b.ditherEnabled === true,
     cameraCoolingTempC:
-      b.cameraCoolingTempC === -10 || b.cameraCoolingTempC === 0 ? b.cameraCoolingTempC : -10,
+      b.cameraCoolingTempC === null
+        ? null
+        : b.cameraCoolingTempC === -10 || b.cameraCoolingTempC === 0
+          ? b.cameraCoolingTempC
+          : -10,
     filterPlans: parsedFilterPlans,
     firstName: auth.user.firstName.trim() || null,
     lastName: auth.user.lastName.trim() || null,
@@ -296,7 +300,9 @@ export async function POST(request: NextRequest) {
       decDeg: result.decDeg,
       outputMode: result.outputMode ?? 'raw_zip',
       ditherEnabled: result.ditherEnabled === true,
-      ...(result.cameraCoolingTempC != null ? { cameraCoolingTempC: result.cameraCoolingTempC } : {}),
+      ...(result.cameraCoolingTempC === null || typeof result.cameraCoolingTempC === 'number'
+        ? { cameraCoolingTempC: result.cameraCoolingTempC }
+        : {}),
       filterPlans: result.filterPlans ?? [],
       estimatedDurationSeconds: result.estimatedDurationSeconds ?? 0,
       firstName: result.firstName,

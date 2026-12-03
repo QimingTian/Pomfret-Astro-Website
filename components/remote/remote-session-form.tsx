@@ -209,8 +209,8 @@ export type RemoteSessionFormProps = {
   variableStarDurationUserSelected: boolean
   setVariableStarDurationUserSelected: Dispatch<SetStateAction<boolean>>
   ambientTempC: number | null
-  cameraCoolingTempC: -10 | 0
-  setCameraCoolingTempC: Dispatch<SetStateAction<-10 | 0>>
+  cameraCoolingTempC: -10 | 0 | null
+  setCameraCoolingTempC: Dispatch<SetStateAction<-10 | 0 | null>>
   submitError: string | null
   submitSuccess: string | null
   submitting: boolean
@@ -1192,6 +1192,13 @@ export function RemoteSessionForm({
                   className={cameraCoolingTempC === 0 ? glassPillToggleActive : glassPillToggleIdle}
                 >
                   0°C
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCameraCoolingTempC(null)}
+                  className={cameraCoolingTempC === null ? glassPillToggleActive : glassPillToggleIdle}
+                >
+                  No Cooling
                 </button>
               </div>
             </div>

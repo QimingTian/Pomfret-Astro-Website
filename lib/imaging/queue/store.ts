@@ -62,7 +62,8 @@ export interface ImagingRequest {
   count: number
   outputMode?: 'raw_zip' | 'stacked_master' | 'none'
   ditherEnabled?: boolean
-  cameraCoolingTempC?: number
+  /** Target °C, or `null` for No Cooling. */
+  cameraCoolingTempC?: number | null
   filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
   /** Estimated session duration in seconds: sum(filter count * exposure) + DSO overhead. */
   estimatedDurationSeconds?: number
@@ -562,7 +563,8 @@ export interface CreateImagingInput {
   userId?: string
   outputMode?: 'raw_zip' | 'stacked_master' | 'none'
   ditherEnabled?: boolean
-  cameraCoolingTempC?: number
+  /** Target °C, or `null` for No Cooling (CoolCamera stripped from NINA JSON). */
+  cameraCoolingTempC?: number | null
   filterPlans?: Array<{ filterName: string; exposureSeconds: number | string; count: number | string }>
   firstName?: string | null
   lastName?: string | null
@@ -1074,7 +1076,8 @@ export async function updatePendingRequestById(
     return { error: 'Session password is required' }
   }
 
-  const cameraCoolingTempC = input.cameraCoolingTempC ?? current.cameraCoolingTempC
+  const cameraCoolingTempC =
+    input.cameraCoolingTempC !== undefined ? input.cameraCoolingTempC : current.cameraCoolingTempC
   const ditherEnabled = sequenceTemplate === 'dso' && (input.ditherEnabled ?? current.ditherEnabled) === true
   const variableStarAmplitudeMag =
     sequenceTemplate === 'variable_star'

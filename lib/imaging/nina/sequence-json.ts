@@ -48,7 +48,8 @@ export interface NinaSequenceParams {
   variableStarFrameIntervalMinutes?: number
   /** Absolute WaitForTimeSpan seconds (exoplanet cadence). Overrides minutes when set. */
   frameIntervalSeconds?: number
-  cameraCoolingTempC?: number
+  /** Target °C, or `null` to strip CoolCamera from the template (no cooling). */
+  cameraCoolingTempC?: number | null
 }
 
 function roundSeconds(x: number): number {
@@ -717,13 +718,51 @@ export function buildNinaSequenceJson(params: NinaSequenceParams): string {
   }
   applySessionProgressSiteInHttpUris(root, siteId)
 
-  if (params.cameraCoolingTempC != null) {
+  if (params.cameraCoolingTempC === null) {
+    removeCoolCameraInstructions(root)
+  } else if (typeof params.cameraCoolingTempC === 'number' && Number.isFinite(params.cameraCoolingTempC)) {
     applyCameraCoolingTemp(root, params.cameraCoolingTempC)
   }
 
   applyNinaHttpAuthCredentials(root)
 
   return JSON.stringify(root, null, 2)
+}
+
+function isCoolCameraInstruction(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const typeName = (value as Record<string, unknown>)['$type']
+  return typeof typeName === 'string' && typeName.includes('CoolCamera')
+}
+
+/** Drop CoolCamera steps so NINA does not cool when the member chose No Cooling. */
+function removeCoolCameraInstructions(node: unknown): void {
+  const walk = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i -= 1) {
+        if (isCoolCameraInstruction(value[i])) value.splice(i, 1)
+        else walk(value[i])
+      }
+      return
+    }
+    const rec = value as Record<string, unknown>
+    const items = rec['Items']
+    if (items && typeof items === 'object' && !Array.isArray(items)) {
+      const values = (items as Record<string, unknown>)['$values']
+      if (Array.isArray(values)) {
+        for (let i = values.length - 1; i >= 0; i -= 1) {
+          if (isCoolCameraInstruction(values[i])) values.splice(i, 1)
+          else walk(values[i])
+        }
+      }
+    }
+    for (const [key, child] of Object.entries(rec)) {
+      if (key === 'Items') continue
+      walk(child)
+    }
+  }
+  walk(node)
 }
 
 function applyCameraCoolingTemp(node: unknown, tempC: number): void {
@@ -734,11 +773,7 @@ function applyCameraCoolingTemp(node: unknown, tempC: number): void {
       return
     }
     const rec = value as Record<string, unknown>
-    if (
-      typeof rec['$type'] === 'string' &&
-      rec['$type'].includes('CoolCamera') &&
-      'Temperature' in rec
-    ) {
+    if (isCoolCameraInstruction(rec) && 'Temperature' in rec) {
       rec['Temperature'] = tempC + 0.0
     }
     for (const child of Object.values(rec)) walk(child)

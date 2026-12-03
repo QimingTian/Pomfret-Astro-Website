@@ -30,6 +30,19 @@ const cases: Array<{ name: string; params: Partial<NinaSequenceParams> }> = [
   { name: 'variable star', params: { templateKind: 'variable_star' } },
 ]
 
+test('No Cooling removes CoolCamera from the sequence', () => {
+  const withCooling = JSON.parse(buildNinaSequenceJson({ ...base, cameraCoolingTempC: -10 }))
+  const noCooling = JSON.parse(buildNinaSequenceJson({ ...base, cameraCoolingTempC: null }))
+  const findCool = (node: any): boolean => {
+    if (!node || typeof node !== 'object') return false
+    if (Array.isArray(node)) return node.some(findCool)
+    if (typeof node.$type === 'string' && node.$type.includes('CoolCamera')) return true
+    return Object.values(node).some(findCool)
+  }
+  assert.equal(findCool(withCooling), true)
+  assert.equal(findCool(noCooling), false)
+})
+
 for (const { name, params } of cases) {
   test(`dither switch is DSO-only for ${name}`, () => {
     const off = JSON.parse(buildNinaSequenceJson({ ...base, ...params, ditherEnabled: false }))

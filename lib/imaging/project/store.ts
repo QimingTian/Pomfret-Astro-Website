@@ -66,7 +66,8 @@ export type ImagingProject = {
   decDeg: number
   outputMode: 'raw_zip' | 'stacked_master' | 'none'
   ditherEnabled?: boolean
-  cameraCoolingTempC?: number
+  /** Target °C, or `null` for No Cooling. */
+  cameraCoolingTempC?: number | null
   filterPlansTotal: FilterPlanRow[]
   remainingByFilter: FilterRemainingRow[]
   nights: ProjectNight[]
@@ -672,7 +673,8 @@ export type CreateImagingProjectInput = {
   decDeg: number
   outputMode: 'raw_zip' | 'stacked_master' | 'none'
   ditherEnabled?: boolean
-  cameraCoolingTempC?: number
+  /** Target °C, or `null` for No Cooling. */
+  cameraCoolingTempC?: number | null
   filterPlans: FilterPlanRow[]
   estimatedDurationSeconds: number
   firstName?: string | null
@@ -742,7 +744,9 @@ export async function createImagingProject(input: CreateImagingProjectInput): Pr
     decDeg: input.decDeg,
     outputMode: input.outputMode,
     ditherEnabled: input.ditherEnabled === true,
-    ...(input.cameraCoolingTempC != null ? { cameraCoolingTempC: input.cameraCoolingTempC } : {}),
+    ...(input.cameraCoolingTempC === null || typeof input.cameraCoolingTempC === 'number'
+      ? { cameraCoolingTempC: input.cameraCoolingTempC }
+      : {}),
     filterPlansTotal,
     remainingByFilter: perPanelPlans
       ? sumRemainingByFilterAcrossPanels(mosaicRemainingByPanel ?? [])
@@ -784,7 +788,7 @@ export async function applyPendingProjectQueueEdit(
     decDeg: number
     outputMode: 'raw_zip' | 'stacked_master' | 'none'
     ditherEnabled?: boolean
-    cameraCoolingTempC?: number
+    cameraCoolingTempC?: number | null
     filterPlans: FilterPlanRow[]
     estimatedDurationSeconds: number
     firstName: string | null
@@ -849,7 +853,9 @@ export async function applyPendingProjectQueueEdit(
     decDeg: input.decDeg,
     outputMode: input.outputMode,
     ditherEnabled: input.ditherEnabled === true,
-    ...(input.cameraCoolingTempC != null ? { cameraCoolingTempC: input.cameraCoolingTempC } : {}),
+    ...(input.cameraCoolingTempC === null || typeof input.cameraCoolingTempC === 'number'
+      ? { cameraCoolingTempC: input.cameraCoolingTempC }
+      : { cameraCoolingTempC: undefined }),
     filterPlansTotal,
     remainingByFilter: perPanelPlans
       ? sumRemainingByFilterAcrossPanels(mosaicRemainingByPanel ?? [])

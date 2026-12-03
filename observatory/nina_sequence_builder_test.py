@@ -280,6 +280,45 @@ class NinaSequenceBuilderTests(unittest.TestCase):
                 }
             )
 
+    def test_no_cooling_removes_cool_camera(self):
+        cooled = build_run_sequence(
+            {
+                "raHoursDecimal": 20.9,
+                "decDegDecimal": 44.3,
+                "filterName": "L",
+                "exposureSeconds": 180,
+                "exposureCount": 6,
+                "pomfretQueueId": "cool-1",
+                "templateKind": "dso",
+                "cameraCoolingTempC": -10,
+            }
+        )
+        plain = build_run_sequence(
+            {
+                "raHoursDecimal": 20.9,
+                "decDegDecimal": 44.3,
+                "filterName": "L",
+                "exposureSeconds": 180,
+                "exposureCount": 6,
+                "pomfretQueueId": "cool-2",
+                "templateKind": "dso",
+                "cameraCoolingTempC": None,
+            }
+        )
+
+        def has_cool(node):
+            if isinstance(node, list):
+                return any(has_cool(x) for x in node)
+            if isinstance(node, dict):
+                t = node.get("$type")
+                if isinstance(t, str) and "CoolCamera" in t:
+                    return True
+                return any(has_cool(v) for v in node.values())
+            return False
+
+        self.assertTrue(has_cool(cooled))
+        self.assertFalse(has_cool(plain))
+
     def test_templates_exist(self):
         folder = ROOT / "nina_templates"
         for name in (

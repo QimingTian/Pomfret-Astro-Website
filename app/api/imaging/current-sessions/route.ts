@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     count?: number
     outputMode?: 'raw_zip' | 'stacked_master' | 'none'
     ditherEnabled?: boolean
-    cameraCoolingTempC?: number
+    cameraCoolingTempC?: number | null
     estimatedDurationSeconds?: number
     filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
     plannedStartIso?: string | null
@@ -338,7 +338,8 @@ export async function GET(request: NextRequest) {
         count: b.count,
         outputMode: b.outputMode,
         ditherEnabled: b.ditherEnabled === true,
-        ...(typeof b.cameraCoolingTempC === 'number' && Number.isFinite(b.cameraCoolingTempC)
+        ...(b.cameraCoolingTempC === null ||
+        (typeof b.cameraCoolingTempC === 'number' && Number.isFinite(b.cameraCoolingTempC))
           ? { cameraCoolingTempC: b.cameraCoolingTempC }
           : {}),
         estimatedDurationSeconds:

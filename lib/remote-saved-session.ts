@@ -13,7 +13,7 @@ export type RemoteSavedSessionFormV1 = {
   sessionPassword: string
   outputMode: 'raw_zip' | 'stacked_master' | 'none'
   ditherEnabled?: boolean
-  cameraCoolingTempC?: -10 | 0
+  cameraCoolingTempC?: -10 | 0 | null
   filterPlans: Array<{ filterName: string; count: string; exposureSeconds: string }>
   variableStarBlockHours: number
   /** Minutes between variable-star frames (2–10). */

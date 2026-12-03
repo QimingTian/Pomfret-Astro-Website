@@ -521,7 +521,11 @@ export function SessionProgressMonitor() {
                     </span>
                     <span>
                       Camera temperature target:{' '}
-                      {typeof detail.cameraCoolingTempC === 'number' ? `${detail.cameraCoolingTempC}°C` : '—'}
+                      {detail.cameraCoolingTempC === null
+                        ? 'No Cooling'
+                        : typeof detail.cameraCoolingTempC === 'number'
+                          ? `${detail.cameraCoolingTempC}°C`
+                          : '—'}
                     </span>
                   </dd>
                 </div>

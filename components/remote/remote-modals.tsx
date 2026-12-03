@@ -39,7 +39,7 @@ export type RemoteModalQueueItem = {
   count?: number
   outputMode?: 'raw_zip' | 'stacked_master' | 'none'
   ditherEnabled?: boolean
-  cameraCoolingTempC?: -10 | 0
+  cameraCoolingTempC?: -10 | 0 | null
   estimatedDurationSeconds?: number
   filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
   plannedStartIso?: string | null

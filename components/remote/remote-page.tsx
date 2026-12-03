@@ -366,7 +366,7 @@ export default function RemotePage() {
       count?: number
       outputMode?: 'raw_zip' | 'stacked_master' | 'none'
       ditherEnabled?: boolean
-      cameraCoolingTempC?: -10 | 0
+      cameraCoolingTempC?: -10 | 0 | null
       estimatedDurationSeconds?: number
       filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
       plannedStartIso?: string | null
@@ -448,7 +448,7 @@ export default function RemotePage() {
   const [sessionPassword, setSessionPassword] = useState('')
   const [outputMode, setOutputMode] = useState<'raw_zip' | 'stacked_master' | 'none'>('raw_zip')
   const [ditherEnabled, setDitherEnabled] = useState(false)
-  const [cameraCoolingTempC, setCameraCoolingTempC] = useState<-10 | 0>(-10)
+  const [cameraCoolingTempC, setCameraCoolingTempC] = useState<-10 | 0 | null>(-10)
   const [ambientTempC, setAmbientTempC] = useState<number | null>(null)
 
   useEffect(() => {
@@ -461,7 +461,10 @@ export default function RemotePage() {
         const data = await res.json()
         if (!cancelled && typeof data?.current?.temperature_2m === 'number') {
           setAmbientTempC(data.current.temperature_2m)
-          if (data.current.temperature_2m > 20) setCameraCoolingTempC(0)
+          // Hot ambient: -10°C is unavailable; do not override No Cooling / 0°C.
+          if (data.current.temperature_2m > 20) {
+            setCameraCoolingTempC((prev) => (prev === -10 ? 0 : prev))
+          }
         }
       } catch { /* ignore */ }
     }
@@ -1350,8 +1353,11 @@ export default function RemotePage() {
             })(),
             ditherEnabled: x.ditherEnabled === true,
             cameraCoolingTempC:
-              (x as Record<string, unknown>).cameraCoolingTempC === -10 || (x as Record<string, unknown>).cameraCoolingTempC === 0
-                ? ((x as Record<string, unknown>).cameraCoolingTempC as -10 | 0)
+              (x as Record<string, unknown>).cameraCoolingTempC === null
+                ? null
+                : (x as Record<string, unknown>).cameraCoolingTempC === -10 ||
+                    (x as Record<string, unknown>).cameraCoolingTempC === 0
+                  ? ((x as Record<string, unknown>).cameraCoolingTempC as -10 | 0)
                 : undefined,
             sessionType,
             occultationEventIso: typeof x.occultationEventIso === 'string' ? x.occultationEventIso : null,
@@ -2020,7 +2026,7 @@ export default function RemotePage() {
       setSessionPassword(form.sessionPassword)
       setOutputMode(form.outputMode === 'none' ? 'none' : 'raw_zip')
       setDitherEnabled(form.ditherEnabled === true)
-      if (form.cameraCoolingTempC === 0 || form.cameraCoolingTempC === -10) {
+      if (form.cameraCoolingTempC === null || form.cameraCoolingTempC === 0 || form.cameraCoolingTempC === -10) {
         setCameraCoolingTempC(form.cameraCoolingTempC)
       }
       setFilterPlans(
@@ -3207,7 +3213,7 @@ export default function RemotePage() {
     }
     setOutputMode(item.outputMode === 'none' ? 'none' : 'raw_zip')
     setDitherEnabled(item.ditherEnabled === true)
-    if (item.cameraCoolingTempC === 0 || item.cameraCoolingTempC === -10) {
+    if (item.cameraCoolingTempC === null || item.cameraCoolingTempC === 0 || item.cameraCoolingTempC === -10) {
       setCameraCoolingTempC(item.cameraCoolingTempC)
     }
 

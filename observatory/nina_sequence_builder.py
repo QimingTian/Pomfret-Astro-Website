@@ -397,6 +397,13 @@ def _apply_exoplanet_frame_interval(dso: dict[str, Any], interval_seconds: Any) 
     _apply_wait_for_time_span_seconds(dso, float(_resolve_exoplanet_frame_interval_seconds(interval_seconds)))
 
 
+def _is_cool_camera(node: Any) -> bool:
+    if not isinstance(node, dict):
+        return False
+    t = node.get(TYPE_KEY)
+    return isinstance(t, str) and "CoolCamera" in t
+
+
 def _apply_cooling(node: Any, temp_c: float) -> None:
     if isinstance(node, list):
         for item in node:
@@ -404,11 +411,33 @@ def _apply_cooling(node: Any, temp_c: float) -> None:
         return
     if not isinstance(node, dict):
         return
-    t = node.get(TYPE_KEY)
-    if isinstance(t, str) and "CoolCamera" in t and "Temperature" in node:
+    if _is_cool_camera(node) and "Temperature" in node:
         node["Temperature"] = float(temp_c)
     for child in node.values():
         _apply_cooling(child, temp_c)
+
+
+def _remove_cool_camera(node: Any) -> None:
+    """Strip CoolCamera instructions when the member chose No Cooling."""
+    if isinstance(node, list):
+        keep = [item for item in node if not _is_cool_camera(item)]
+        node[:] = keep
+        for item in node:
+            _remove_cool_camera(item)
+        return
+    if not isinstance(node, dict):
+        return
+    items = node.get("Items")
+    if isinstance(items, dict):
+        values = items.get("$values")
+        if isinstance(values, list):
+            items["$values"] = [item for item in values if not _is_cool_camera(item)]
+            for item in items["$values"]:
+                _remove_cool_camera(item)
+    for key, child in list(node.items()):
+        if key == "Items":
+            continue
+        _remove_cool_camera(child)
 
 
 def _with_site_query(url: str, site_id: str) -> str:
@@ -660,8 +689,12 @@ def build_run_sequence(params: dict[str, Any]) -> dict[str, Any]:
         }
         _apply_session_progress_queue_id(root, queue_id)
     _apply_session_progress_site(root, site_id)
-    if params.get("cameraCoolingTempC") is not None:
-        _apply_cooling(root, float(params["cameraCoolingTempC"]))
+    if "cameraCoolingTempC" in params:
+        cooling = params.get("cameraCoolingTempC")
+        if cooling is None:
+            _remove_cool_camera(root)
+        else:
+            _apply_cooling(root, float(cooling))
     _assert_json_refs_clean(root)
     return root
 

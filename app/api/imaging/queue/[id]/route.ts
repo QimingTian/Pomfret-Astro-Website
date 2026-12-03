@@ -151,7 +151,11 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
           : 'raw_zip',
     ditherEnabled: typeof b.ditherEnabled === 'boolean' ? b.ditherEnabled : undefined,
     cameraCoolingTempC:
-      b.cameraCoolingTempC === -10 || b.cameraCoolingTempC === 0 ? b.cameraCoolingTempC : undefined,
+      b.cameraCoolingTempC === null
+        ? null
+        : b.cameraCoolingTempC === -10 || b.cameraCoolingTempC === 0
+          ? b.cameraCoolingTempC
+          : undefined,
     filterPlans: parsedFilterPlans,
     firstName: user
       ? user.firstName.trim() || null
@@ -250,7 +254,9 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       decDeg: updated.decDeg!,
       outputMode: updated.outputMode ?? 'raw_zip',
       ditherEnabled: updated.ditherEnabled === true,
-      ...(updated.cameraCoolingTempC != null ? { cameraCoolingTempC: updated.cameraCoolingTempC } : {}),
+      ...(updated.cameraCoolingTempC === null || typeof updated.cameraCoolingTempC === 'number'
+        ? { cameraCoolingTempC: updated.cameraCoolingTempC }
+        : {}),
       filterPlans: updated.filterPlans,
       estimatedDurationSeconds: updated.estimatedDurationSeconds ?? 0,
       firstName: updated.firstName ?? null,

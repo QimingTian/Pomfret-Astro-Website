@@ -37,7 +37,8 @@ export type SessionBoardEntry = {
   /** Carried from the queue so Check progress still shows On/Off after consume. */
   ditherEnabled?: boolean
   /** Carried from the queue (°C); Check progress shows this after consume. */
-  cameraCoolingTempC?: number
+  /** Target °C, or `null` for No Cooling. */
+  cameraCoolingTempC?: number | null
   /** Planned strip start carried from the queue so Remote does not fall back to createdAt. */
   plannedStartIso?: string | null
   completedAt?: string
@@ -326,7 +327,8 @@ export async function boardUpsertInProgress(input: {
   filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
   estimatedDurationSeconds?: number
   ditherEnabled?: boolean
-  cameraCoolingTempC?: number
+  /** Target °C, or `null` for No Cooling. */
+  cameraCoolingTempC?: number | null
   plannedStartIso?: string | null
   sessionPasswordHash?: string
   userId?: string
@@ -366,7 +368,8 @@ export async function boardUpsertInProgress(input: {
     filterPlans: input.filterPlans,
     estimatedDurationSeconds: input.estimatedDurationSeconds,
     ...(typeof input.ditherEnabled === 'boolean' ? { ditherEnabled: input.ditherEnabled } : {}),
-    ...(typeof input.cameraCoolingTempC === 'number' && Number.isFinite(input.cameraCoolingTempC)
+    ...(input.cameraCoolingTempC === null ||
+    (typeof input.cameraCoolingTempC === 'number' && Number.isFinite(input.cameraCoolingTempC))
       ? { cameraCoolingTempC: input.cameraCoolingTempC }
       : {}),
     plannedStartIso,

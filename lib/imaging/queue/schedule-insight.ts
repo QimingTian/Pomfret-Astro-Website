@@ -417,6 +417,11 @@ export function computeScheduleInsight(
   const committedOccupancy: CommittedOccupancy[] = []
   for (const block of projectSubSessions) {
     const projectQueueIndex = ordered.findIndex((r) => r.id === block.projectId)
+    // FIFO: only earlier queue peers (or on-board projects not in this pending list) occupy
+    // free time. A later-scheduled row must not block a higher-priority target.
+    const occupiesForTarget =
+      projectQueueIndex < 0 || queueIndex < 0 || projectQueueIndex < queueIndex
+    if (!occupiesForTarget) continue
     if (queueIndex >= 0 && projectQueueIndex >= 0 && projectQueueIndex < queueIndex) {
       const durationSeconds = Math.max(60, Math.round((block.endMs - block.startMs) / 1000))
       committedOccupancy.push({
@@ -438,6 +443,8 @@ export function computeScheduleInsight(
     const r = ordered[i]!
     if (r.projectMode === true) continue
     if (r.status !== 'scheduled' || r.plannedStartIso == null) continue
+    // Later FIFO peers are re-placed after this target — ignore their old slots.
+    if (queueIndex >= 0 && i >= queueIndex) continue
     const pStart = Date.parse(r.plannedStartIso)
     if (!Number.isFinite(pStart)) continue
     const durationSeconds = estimateDurationSeconds(r)
@@ -447,15 +454,13 @@ export function computeScheduleInsight(
     const overlapStart = Math.max(pStart, windowStartMs)
     const overlapEnd = Math.min(pEnd, deadlineMs)
     if (overlapEnd <= overlapStart) continue
-    if (queueIndex < 0 || i < queueIndex) {
-      committedOccupancy.push({
-        target: r.target?.trim() || r.id,
-        projectMode: false,
-        startMs: overlapStart,
-        endMs: overlapEnd,
-        durationSeconds,
-      })
-    }
+    committedOccupancy.push({
+      target: r.target?.trim() || r.id,
+      projectMode: false,
+      startMs: overlapStart,
+      endMs: overlapEnd,
+      durationSeconds,
+    })
     freeIntervals = subtractOccupiedFromFree(freeIntervals, { startMs: overlapStart, endMs: overlapEnd })
   }
 
@@ -483,13 +488,16 @@ export function computeScheduleInsight(
       (row.id === targetId
         ? publishedStartMsForTarget != null
         : row.status === 'scheduled')
+    const exoIndex = ordered.findIndex((r) => r.id === row.id)
+    const exoOccupiesForTarget =
+      row.id === targetId || queueIndex < 0 || exoIndex < 0 || exoIndex < queueIndex
     if (keepPublished) {
       exoplanetInsight.set(row.id, {
         status: 'scheduled',
         plannedStartIso: new Date(publishedStartMs!).toISOString(),
         reasons: ['Scheduled at ingress − 30 minutes for the next transit.'],
       })
-      if (row.id !== targetId) {
+      if (row.id !== targetId && exoOccupiesForTarget) {
         freeIntervals = subtractOccupiedFromFree(freeIntervals, {
           startMs: publishedStartMs!,
           endMs: publishedEndMs!,
@@ -506,7 +514,7 @@ export function computeScheduleInsight(
       deadlineMs
     )
     exoplanetInsight.set(row.id, decision)
-    if (decision.status === 'scheduled' && decision.plannedStartIso) {
+    if (decision.status === 'scheduled' && decision.plannedStartIso && exoOccupiesForTarget) {
       const startMs = Date.parse(decision.plannedStartIso)
       freeIntervals = subtractOccupiedFromFree(freeIntervals, {
         startMs,

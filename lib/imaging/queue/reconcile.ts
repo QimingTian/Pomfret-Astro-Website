@@ -249,7 +249,19 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
     ]
 
     const orderedBySubmission = [...pending].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    let working: ImagingRequest[] = pending.map((p) => ({ ...p }))
+    // Full FIFO replan: clear prior slots (except active admin force-runs) so a later
+    // scheduled row cannot block an earlier peer on this pass.
+    let working: ImagingRequest[] = pending.map((p) => {
+      if (
+        isAdminForceRunActive(p, nowMs) &&
+        p.status === 'scheduled' &&
+        p.plannedStartIso != null &&
+        Number.isFinite(Date.parse(p.plannedStartIso))
+      ) {
+        return { ...p }
+      }
+      return { ...p, status: 'pending' as const, plannedStartIso: null }
+    })
 
     for (const r of orderedBySubmission) {
       if (r.projectMode) {
@@ -294,9 +306,7 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
         continue
       }
 
-      const slice = working.map((p) =>
-        p.id === r.id ? { ...p, status: 'pending' as const, plannedStartIso: null } : p
-      )
+      const slice = working.map((p) => ({ ...p }))
       const publishedStartMs =
         r.status === 'scheduled' &&
         r.plannedStartIso != null &&
@@ -356,9 +366,14 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
     const prevQueueStatus = r.status
     const prevPlanned = r.plannedStartIso ?? null
     const nextQueueStatus = next.status === 'scheduled' ? 'scheduled' : 'pending'
+    const prevReasons = r.scheduleReasons ?? []
+    const reasonsUnchanged =
+      prevReasons.length === next.reasons.length &&
+      prevReasons.every((line, i) => line === next.reasons[i])
     if (
       prevQueueStatus === nextQueueStatus &&
-      plannedStartsEquivalent(prevPlanned, next.plannedStartIso)
+      plannedStartsEquivalent(prevPlanned, next.plannedStartIso) &&
+      reasonsUnchanged
     ) {
       continue
     }

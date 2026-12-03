@@ -193,3 +193,32 @@ test('tonight regression: short session takes the gap, long session waits out th
     )
   })
 })
+
+test('a later FIFO scheduled row does not block an earlier peer from taking now', () => {
+  withMockedNow((nowMs) => {
+    const first = row({
+      id: 'capella',
+      target: 'Capella',
+      createdAt: new Date(nowMs - 2 * 3600_000).toISOString(),
+      estimatedDurationSeconds: 65 * 60,
+      status: 'pending',
+      plannedStartIso: null,
+    })
+    const second = row({
+      id: 'aldebaran',
+      target: 'Aldebaran',
+      createdAt: new Date(nowMs - 3600_000).toISOString(),
+      estimatedDurationSeconds: 65 * 60,
+      status: 'scheduled',
+      // Occupies the early window a buggy subtract would steal from Capella.
+      plannedStartIso: new Date(nowMs + 5 * 60_000).toISOString(),
+    })
+
+    const insight = computeScheduleInsight([first, second], 'capella', openWeatherTonight())
+    assert.equal(insight.status, 'scheduled', insight.reasons.join(' | '))
+    assert.ok(
+      Date.parse(insight.plannedStartIso!) <= nowMs + 10 * 60_000,
+      `FIFO #1 must take the early slot, got ${insight.plannedStartIso}`
+    )
+  })
+})

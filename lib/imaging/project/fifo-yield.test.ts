@@ -8,7 +8,6 @@ function project(partial: Partial<ImagingProject> & Pick<ImagingProject, 'create
   return {
     id: 'proj-1',
     projectMode: true,
-    createdAt: partial.createdAt,
     updatedAt: partial.createdAt,
     status: 'in_progress',
     target: 'Sh2-224 Project',
@@ -17,7 +16,6 @@ function project(partial: Partial<ImagingProject> & Pick<ImagingProject, 'create
     outputMode: 'raw_zip',
     filterPlansTotal: [{ filterName: 'H', exposureSeconds: 300, count: 10 }],
     remainingByFilter: [{ filterName: 'H', exposureSeconds: 300, countRemaining: 10 }],
-    nights: partial.nights,
     onBoard: true,
     ...partial,
   }

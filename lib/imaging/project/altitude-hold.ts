@@ -25,7 +25,12 @@ type AltitudeHoldProject = Pick<ImagingProject, 'raHours' | 'decDeg' | 'remainin
   Partial<
     Pick<
       ImagingProject,
-      'nights' | 'mosaicMode' | 'mosaicPanels' | 'mosaicRemainingByPanel' | 'ditherEnabled'
+      | 'nights'
+      | 'mosaicMode'
+      | 'mosaicPanels'
+      | 'mosaicRemainingByPanel'
+      | 'ditherEnabled'
+      | 'cameraCoolingTempC'
     >
   >
 

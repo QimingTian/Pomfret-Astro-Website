@@ -450,3 +450,22 @@ test('global permitted accepts a single remaining clear hour', () => {
   })
   assert.equal(permitted, true)
 })
+
+test('global permitted fails when every remaining gate hour is cloudy', () => {
+  const gateStartSec = 20 * 3600
+  const gateEndSec = 30 * 3600
+  const nowSec = gateStartSec - 3600
+  const permitted = evaluateGlobalTonightWeatherPermitted({
+    nowSec,
+    gateStartSec,
+    gateEndSec,
+    hours: [
+      hour(20 * 3600, 55),
+      hour(21 * 3600, 40),
+      hour(22 * 3600, 22),
+      hour(23 * 3600, 18),
+      hour(24 * 3600, 33),
+    ],
+  })
+  assert.equal(permitted, false)
+})

@@ -97,7 +97,9 @@ export function isHourWeatherPermitted(sample: HourWeatherSample): boolean {
 
 /**
  * Remote header "Tonight's weather prediction: Permitted".
- * Only nautical dusk → nautical dawn hours count (not pre-dusk afternoon on the schedule strip).
+ * True only when a remaining nautical dusk → dawn hour is weather-clear (and still inside
+ * the precip/snow finish-buffer cutoff). Pre-dusk strip hours do not count. An all-cloud
+ * night is Not permitted even when no nightwide hard block fires.
  */
 export function evaluateGlobalTonightWeatherPermitted(input: {
   hours: HourlyForecastSample[]
@@ -315,11 +317,29 @@ export async function evaluateTonightWeatherGate(): Promise<TonightWeatherGateRe
   if (intervals.status !== 'ok') {
     return { status: 'unknown', reason: intervals.reason ?? 'Weather forecast unavailable' }
   }
+  if (intervals.globalHardBlocked) {
+    return {
+      status: 'not_permitted',
+      reason: intervals.globalHardBlockReason ?? 'Tonight blocked by global weather trigger.',
+    }
+  }
+  const nowMs = Date.now()
+  const gateStartMs = intervals.nightStartMs ?? 0
+  const gateEndMs = intervals.schedulingEndMs ?? intervals.nightEndMs ?? Infinity
+  const hasSchedulableWindow = intervals.permittedIntervals.some((interval) => {
+    const start = Math.max(interval.startMs, gateStartMs, nowMs)
+    const end = Math.min(interval.endMs, gateEndMs)
+    return end > start
+  })
+  if (!hasSchedulableWindow) {
+    return {
+      status: 'not_permitted',
+      reason: 'No weather-permitted scheduling window remains tonight.',
+    }
+  }
   return {
-    status: intervals.globalHardBlocked ? 'not_permitted' : 'permitted',
-    reason: intervals.globalHardBlocked
-      ? intervals.globalHardBlockReason ?? 'Tonight blocked by global weather trigger.'
-      : 'Tonight is not blocked by severe precipitation, severe snowfall, or high-wind hours.',
+    status: 'permitted',
+    reason: 'Tonight has at least one weather-permitted scheduling window.',
   }
 }
 

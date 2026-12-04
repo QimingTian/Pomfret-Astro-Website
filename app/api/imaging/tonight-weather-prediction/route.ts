@@ -7,6 +7,7 @@ import {
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
 import { getTonightSchedulingWindow } from '@/lib/sunrise-window'
 import {
+  evaluateGlobalTonightWeatherPermitted,
   getTonightWeatherPermittedIntervalsFromSamples,
   pickOpenMeteoImagingNightBounds,
   type HourlyForecastSample,
@@ -238,7 +239,19 @@ export async function GET(request: Request) {
       })
     }
 
-    const permitted = weatherIntervals?.status === 'ok' && weatherIntervals.globalHardBlocked !== true
+    // Headline "Permitted" requires a remaining nautical-dusk→dawn hour that is actually
+    // weather-clear (and not cut off by the precip/snow finish buffer) — not merely "no
+    // nightwide hard block". An all-cloud night must read Not permitted.
+    const hasSchedulableWindow = evaluateGlobalTonightWeatherPermitted({
+      hours: hourlySamples,
+      gateStartSec: globalGateStartSec,
+      gateEndSec: globalGateEndSec,
+      nowSec,
+    })
+    const permitted =
+      weatherIntervals?.status === 'ok' &&
+      weatherIntervals.globalHardBlocked !== true &&
+      hasSchedulableWindow
 
     const prediction = permitted ? 'permitted' : 'not_permitted'
     await reconcileIfScheduleWeatherColumnChanged(windowStartSec, windowEndSec, {
@@ -263,8 +276,9 @@ export async function GET(request: Request) {
       hasAnyPrecipitationTonight,
       precipitationHits,
       rule:
-        `Tonight (${site.name}): precipitation probability ≥80% from sunset to sunrise blocks the entire night. ` +
-        'Otherwise sessions must finish at least 2 hours before a forecast hour with precipitation probability ≥10%; ' +
+        `Tonight (${site.name}): Permitted only when at least one nautical-dusk→dawn hour is weather-clear for scheduling. ` +
+        'Precipitation ≥80% or snowfall ≥1 cm/h from sunset to sunrise blocks the entire night. ' +
+        'Otherwise sessions must finish at least 2 hours before precipitation ≥10% or any snowfall; ' +
         'hours with wind speed >10 m/s must be ≤3. Fully past hours are ignored for the wind gate.',
     })
   } catch (error) {

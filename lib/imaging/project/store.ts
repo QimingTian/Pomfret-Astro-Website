@@ -617,11 +617,11 @@ export async function getProjectAwaitingSubSessionDelivery(
 ): Promise<ImagingProject | undefined> {
   const onBoard = await getActiveOnBoardProject()
   const nightKey = stripNightKey ?? ''
-  const pending = nightKey ? await listPending() : []
+  const fifoPeers = nightKey ? await listFifoPeersForYield() : []
   if (onBoard && getDeliverableNight(onBoard, stripNightKey)) {
     // Still imaging tonight → keep delivering. Otherwise respect Move Session FIFO.
     if (!nightKey || hasInProgressSessionTonight(onBoard, nightKey)) return onBoard
-    if (!projectMustYieldToEarlierFifo(onBoard, pending, nightKey)) return onBoard
+    if (!projectMustYieldToEarlierFifo(onBoard, fifoPeers, nightKey)) return onBoard
   }
 
   const candidates = (await readProjects())
@@ -631,7 +631,7 @@ export async function getProjectAwaitingSubSessionDelivery(
   return candidates.find((p) => {
     if (getDeliverableNight(p, stripNightKey) == null) return false
     if (!nightKey || hasInProgressSessionTonight(p, nightKey)) return true
-    return !projectMustYieldToEarlierFifo(p, pending, nightKey)
+    return !projectMustYieldToEarlierFifo(p, fifoPeers, nightKey)
   })
 }
 
@@ -644,9 +644,49 @@ export function projectHasOpenSessionsForNightKey(project: ImagingProject, night
 }
 
 /**
+ * FIFO peers for Move Session yield: queue pending/scheduled rows **plus** project-store
+ * rows that still have remaining work. After the first NINA delivery the project queue
+ * row is consumed, so `listPending()` alone cannot see an earlier pending project that
+ * Move Session promoted ahead of an on-board peer.
+ */
+export function collectFifoPeersForYield(
+  queuePending: Array<{ id: string; createdAt: string }>,
+  projects: Array<
+    Pick<ImagingProject, 'id' | 'createdAt' | 'status' | 'adminApprovalPending' | 'remainingByFilter'> &
+      Partial<Pick<ImagingProject, 'mosaicMode' | 'mosaicRemainingByPanel' | 'filterPlansTotal'>>
+  >
+): Array<{ id: string; createdAt: string }> {
+  const byId = new Map<string, { id: string; createdAt: string }>()
+  for (const row of queuePending) {
+    byId.set(row.id, { id: row.id, createdAt: row.createdAt })
+  }
+  for (const project of projects) {
+    if (project.adminApprovalPending === true) continue
+    if (
+      project.status !== 'pending' &&
+      project.status !== 'scheduled' &&
+      project.status !== 'in_progress'
+    ) {
+      continue
+    }
+    if (remainingFramesTotal(project as ImagingProject) <= 0) continue
+    // Project `createdAt` wins: Move Session rewrites it after the queue row is gone.
+    byId.set(project.id, { id: project.id, createdAt: project.createdAt })
+  }
+  return Array.from(byId.values())
+}
+
+/** Queue pending + unfinished projects — use for every Move Session yield check. */
+export async function listFifoPeersForYield(): Promise<Array<{ id: string; createdAt: string }>> {
+  const [pending, projects] = await Promise.all([listPending(), listProjects()])
+  return collectFifoPeersForYield(pending, projects)
+}
+
+/**
  * Move Session pause: when an in-progress project is no longer first in FIFO
- * (`createdAt` later than waiting queue rows), treat it as paused — no jump-ahead
- * delivery / full-night altitude hold — so higher-priority sessions can place first.
+ * (`createdAt` later than waiting queue rows **or unfinished projects**), treat it as
+ * paused — no jump-ahead delivery / full-night altitude hold — so higher-priority
+ * sessions can place first.
  *
  * Once this project already has a tonight `scheduled` / `in_progress` sub, it is
  * no longer yielding: later FIFO peers must respect its occupancy / altitude hold.

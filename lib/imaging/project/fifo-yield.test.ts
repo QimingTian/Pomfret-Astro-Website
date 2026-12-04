@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { projectMustYieldToEarlierFifo, type ImagingProject } from './store'
+import {
+  collectFifoPeersForYield,
+  projectMustYieldToEarlierFifo,
+  type ImagingProject,
+} from './store'
 
 const nightKey = '2026-12-02'
 
@@ -120,4 +124,58 @@ test('scheduled tonight sub resumes head rules for later FIFO peers', () => {
     ),
     false
   )
+})
+
+test('collectFifoPeersForYield includes pending projects when queue is empty', () => {
+  const peers = collectFifoPeersForYield(
+    [],
+    [
+      project({
+        id: 'sh2-224',
+        status: 'pending',
+        onBoard: false,
+        createdAt: '2026-12-03T02:35:47.111Z',
+        nights: [],
+      }),
+      project({
+        id: 'taurus',
+        status: 'in_progress',
+        onBoard: true,
+        createdAt: '2026-12-03T03:45:04.795Z',
+        nights: [],
+      }),
+    ]
+  )
+  assert.deepEqual(
+    peers.map((p) => p.id).sort(),
+    ['sh2-224', 'taurus']
+  )
+  assert.equal(
+    projectMustYieldToEarlierFifo(
+      project({
+        id: 'taurus',
+        createdAt: '2026-12-03T03:45:04.795Z',
+        nights: [],
+      }),
+      peers,
+      nightKey
+    ),
+    true
+  )
+})
+
+test('collectFifoPeersForYield prefers project createdAt over stale queue stamp', () => {
+  const peers = collectFifoPeersForYield(
+    [{ id: 'sh2-224', createdAt: '2026-12-03T09:00:00.000Z' }],
+    [
+      project({
+        id: 'sh2-224',
+        status: 'pending',
+        onBoard: false,
+        createdAt: '2026-12-03T01:00:00.000Z',
+        nights: [],
+      }),
+    ]
+  )
+  assert.equal(peers.find((p) => p.id === 'sh2-224')?.createdAt, '2026-12-03T01:00:00.000Z')
 })

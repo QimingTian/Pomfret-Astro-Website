@@ -15,6 +15,7 @@ import {
   subtractProjectTonightPlansFromFree,
 } from '@/lib/imaging-project-planner'
 import {
+  collectFifoPeersForYield,
   collectTonightProjectSubSessionOccupancy,
   dropUndeliveredSubsBeforeNightKey,
   getProjectById,
@@ -198,17 +199,20 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
     // yield to earlier peers, place it in-order inside the FIFO loop below so later
     // sessions cannot jump ahead of it.
     const projectsBeforeActive = await listProjects()
+    // After queue consume, pending projects only live in the project store — include them
+    // so Move Session can pause an on-board peer behind an earlier unfinished project.
+    const fifoPeers = collectFifoPeersForYield(pending, projectsBeforeActive)
     const onBoardPeek = projectsBeforeActive.find((p) => p.status === 'in_progress' && p.onBoard)
     const activePeek = onBoardPeek ?? projectsBeforeActive.find((p) => p.status === 'in_progress')
     const activeMustYield =
       !!activePeek &&
       remainingFramesTotal(activePeek) > 0 &&
-      projectMustYieldToEarlierFifo(activePeek, pending, nightKey)
+      projectMustYieldToEarlierFifo(activePeek, fifoPeers, nightKey)
 
     let activeProject = activeMustYield
       ? undefined
       : await reconcileActiveInProgressProjectTonight(fifoMinusForceRun, permitted, now, {
-          pendingForFifo: pending,
+          pendingForFifo: fifoPeers,
         })
 
     let reservedIntervals = activeProject ? projectAltitudeHoldIntervals(activeProject, now) : []
@@ -250,6 +254,7 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
     type FifoItem =
       | { kind: 'queue'; row: ImagingRequest }
       | { kind: 'active_project'; project: ImagingProject }
+      | { kind: 'pending_project'; project: ImagingProject }
 
     const pendingIds = new Set(pending.map((p) => p.id))
     const fifoItems: FifoItem[] = pending.map((row) => ({ kind: 'queue', row }))
@@ -259,6 +264,16 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
       !pendingIds.has(activePeek.id)
     ) {
       fifoItems.push({ kind: 'active_project', project: activePeek })
+    }
+    // Pending projects whose queue row was consumed (or never re-queued) still need a
+    // tonight placement pass; without this, Move Session ahead of an on-board peer is a no-op.
+    for (const project of projectsBeforeActive) {
+      if (pendingIds.has(project.id)) continue
+      if (activePeek?.id === project.id) continue
+      if (project.status !== 'pending' && project.status !== 'scheduled') continue
+      if (project.adminApprovalPending === true) continue
+      if (remainingFramesTotal(project) <= 0) continue
+      fifoItems.push({ kind: 'pending_project', project })
     }
     fifoItems.sort((a, b) => {
       const ca = a.kind === 'queue' ? a.row.createdAt : a.project.createdAt
@@ -327,6 +342,31 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
         )
         fifoFree = subtractProjectTonightPlansFromFree(fifoFree, plans)
         await refreshProjectReservations(item.project.id)
+        continue
+      }
+
+      if (item.kind === 'pending_project') {
+        if (activeProject && item.project.id === activeProject.id) continue
+        const project = await getProjectById(item.project.id)
+        if (!project || (project.status !== 'pending' && project.status !== 'scheduled')) continue
+
+        const { plans } = await reconcileOneProjectTonight(
+          project,
+          fifoFree,
+          permitted,
+          nightKey,
+          now
+        )
+        fifoFree = subtractProjectTonightPlansFromFree(fifoFree, plans)
+        projectSubSessions = [
+          ...collectTonightProjectSubSessionOccupancy(
+            await listProjects(),
+            nightKey,
+            windowStartMs,
+            deadlineMs
+          ),
+          ...forceRunSubOccupancy,
+        ]
         continue
       }
 

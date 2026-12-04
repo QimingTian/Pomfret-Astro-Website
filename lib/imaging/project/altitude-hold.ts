@@ -1,12 +1,12 @@
 import {
   getBlockingInProgressProject,
+  listFifoPeersForYield,
   projectHasOpenSessionsForNightKey,
   projectMustYieldToEarlierFifo,
   remainingFramesTotal,
   tonightDurationSecondsFromPlans,
   type ImagingProject,
 } from '@/lib/imaging-project-store'
-import { listPending } from '@/lib/imaging-queue-store'
 import { moonFilterOkAt } from '@/lib/moon-avoidance'
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
 import { getTonightSchedulingWindow } from '@/lib/sunrise-window'
@@ -41,8 +41,8 @@ export async function getActiveProjectForAltitudeHold(now = new Date()): Promise
   if (!active || remainingFramesTotal(active) <= 0) return undefined
   if (!projectHasOpenSessionsForNightKey(active, stripNightKey)) return undefined
   // Paused via Move Session (FIFO demotion): release hold so higher-priority work can run.
-  const pending = await listPending()
-  if (projectMustYieldToEarlierFifo(active, pending, stripNightKey)) return undefined
+  const fifoPeers = await listFifoPeersForYield()
+  if (projectMustYieldToEarlierFifo(active, fifoPeers, stripNightKey)) return undefined
   return active
 }
 

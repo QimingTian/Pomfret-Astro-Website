@@ -17,6 +17,7 @@ import {
   markNightCompleted,
   markNightFailed,
   markNightInProgress,
+  projectSessionDisplayLabel,
   removeProjectNight,
   type ImagingProject,
   type ProjectNight,
@@ -131,7 +132,7 @@ export async function listSessionControlEntries(): Promise<SessionControlEntry[]
         if (!ACTIVE_STATUSES.has(status) && !ACTIVE_STATUSES.has(night.status)) continue
         push({
           sessionId: night.id,
-          label: `${project.target} — Session ${night.nightIndex}`,
+          label: `${project.target} — ${projectSessionDisplayLabel(night)}`,
           target: project.target,
           status,
           kind: 'project_sub',
@@ -163,7 +164,7 @@ export async function listSessionControlEntries(): Promise<SessionControlEntry[]
       if (!p.onBoard && !ACTIVE_STATUSES.has(status) && !ACTIVE_STATUSES.has(night.status)) continue
       push({
         sessionId: night.id,
-        label: `${p.target} — Session ${night.nightIndex}`,
+        label: `${p.target} — ${projectSessionDisplayLabel(night)}`,
         target: p.target,
         status,
         kind: 'project_sub',

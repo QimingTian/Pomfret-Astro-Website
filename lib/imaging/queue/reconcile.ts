@@ -98,6 +98,31 @@ async function markReconcileRan(): Promise<void> {
   reconcileMemory()[currentObservatorySiteId()] = now
 }
 
+/**
+ * Project IDs whose tonight subs are fully re-planned on this reconcile pass.
+ * Their prior scheduled occupancy must be omitted from fifo free so a project cannot
+ * dig a hole around its own previous slot (early session + gap + late session).
+ */
+export function projectIdsReplannedTonight(
+  pending: Array<{ id: string; projectMode?: boolean }>,
+  projects: ImagingProject[],
+  activeProjectId?: string | null
+): Set<string> {
+  const pendingIds = new Set(pending.map((p) => p.id))
+  const ids = new Set(
+    pending.filter((row) => row.projectMode === true).map((row) => row.id)
+  )
+  for (const project of projects) {
+    if (pendingIds.has(project.id)) continue
+    if (activeProjectId && project.id === activeProjectId) continue
+    if (project.status !== 'pending' && project.status !== 'scheduled') continue
+    if (project.adminApprovalPending === true) continue
+    if (remainingFramesTotal(project) <= 0) continue
+    ids.add(project.id)
+  }
+  return ids
+}
+
 export type ReconcileScheduleOptions = {
   /** Admin / explicit schedule mutations bypass the debounce window. */
   force?: boolean
@@ -229,14 +254,16 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
       deadlineMs,
       nowMs
     )
-    // Pending project-mode rows are re-placed in the FIFO loop below (same as clearing
-    // single-night `working` starts). Their old scheduled subs must not consume free time
-    // ahead of their own step — otherwise a mosaic blocks itself into a too-late weather gap
-    // and then clears its nights.
-    const pendingProjectIds = new Set(
-      pending.filter((row) => row.projectMode === true).map((row) => row.id)
-    )
+    // Projects re-placed in the FIFO loop below (queue projectMode rows and pending/scheduled
+    // projects with no queue row) must not keep their old scheduled subs in free time ahead of
+    // their own step — otherwise a project plans around its prior slot, leaves a fake weather
+    // gap between early/late sub-sessions, and later peers also inherit that hole.
     const projectsAfterActive = await listProjects()
+    const pendingProjectIds = projectIdsReplannedTonight(
+      pending,
+      projectsAfterActive,
+      activePeek?.id
+    )
     const occupancyForFifoFree = collectTonightProjectSubSessionOccupancy(
       projectsAfterActive,
       nightKey,

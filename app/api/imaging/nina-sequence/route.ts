@@ -39,7 +39,6 @@ import {
   markNightInProgress,
   markProjectOnBoard,
   patchProject,
-  projectEligibleForDirectSubSessionDelivery,
   projectHoldsQueueTonight,
   projectMustYieldToEarlierFifo,
   releaseOnBoardProjectIfNothingDeliverable,
@@ -223,6 +222,15 @@ async function tryDeliverProjectSubSessionTonight(
       deferReasons,
       `Project sub-session is scheduled for ${night.plannedStartIso ?? 'unknown'}; delivery waits until planned start.`
     )
+    // Earlier project is waiting on its clock — let a later project use the gap (altitude/moon cut-in).
+    const cutIn = await deliverNextEligibleInProgressProjectSubSession(
+      status,
+      project.id,
+      nightKey,
+      allowRedeliverInProgress,
+      deferReasons
+    )
+    if (cutIn) return cutIn
     return null
   }
   if (!isObservatoryReady(status)) {
@@ -233,20 +241,19 @@ async function tryDeliverProjectSubSessionTonight(
   }
   const altCheck = isAltitudeAllowed(project.raHours, project.decDeg)
   if (!altCheck.ok) {
-    if (activeOnBoard?.id === project.id) {
-      const successor = await deliverNextEligibleInProgressProjectSubSession(
-        status,
-        project.id,
-        nightKey,
-        allowRedeliverInProgress,
-        deferReasons
-      )
-      if (successor) return successor
-    }
     noteProjectDeferral(
       deferReasons,
       `Target altitude ${altCheck.altitudeDeg.toFixed(2)}° is below ${altCheck.minAltitudeDeg}° (${project.target}).`
     )
+    // FIFO head is still below 30° — shoot a later project that is up now, then come back.
+    const cutIn = await deliverNextEligibleInProgressProjectSubSession(
+      status,
+      project.id,
+      nightKey,
+      allowRedeliverInProgress,
+      deferReasons
+    )
+    if (cutIn) return cutIn
     return null
   }
   const redeliver = night.status === 'in_progress'
@@ -260,7 +267,11 @@ async function tryDeliverProjectSubSessionTonight(
   )
 }
 
-/** When the on-board project target is too low, try the next FIFO project whose target is up. */
+/**
+ * Cut-in: FIFO head cannot shoot right now (too low / not due yet), so try later projects
+ * in Current Sessions order that are due and above 30°. Yield is intentionally ignored here —
+ * that is the altitude/moon gap the earlier project left open.
+ */
 async function deliverNextEligibleInProgressProjectSubSession(
   status: Awaited<ReturnType<typeof getObservatoryStatus>>,
   skipProjectId: string,
@@ -268,17 +279,27 @@ async function deliverNextEligibleInProgressProjectSubSession(
   allowRedeliverInProgress: boolean,
   deferReasons?: string[]
 ): Promise<NextResponse | null> {
-  const fifoPeers = await listFifoPeersForYield()
+  const nowMs = Date.now()
   const projects = (await listProjects())
-    .filter(
-      (p) =>
-        p.id !== skipProjectId &&
-        projectEligibleForDirectSubSessionDelivery(p, stripNightKey, fifoPeers)
-    )
+    .filter((p) => {
+      if (p.id === skipProjectId) return false
+      if (p.adminApprovalPending === true) return false
+      if (
+        p.status !== 'in_progress' &&
+        p.status !== 'pending' &&
+        p.status !== 'scheduled'
+      ) {
+        return false
+      }
+      return remainingFramesTotal(p) > 0
+    })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   for (const project of projects) {
     const night = getNightForNinaDelivery(project, stripNightKey, { allowRedeliverInProgress })
     if (!night?.ninaSequenceJson) continue
+    if (night.status === 'scheduled' && !plannedStartIsDue(night.plannedStartIso, nowMs)) {
+      continue
+    }
     const altCheck = isAltitudeAllowed(project.raHours, project.decDeg)
     if (!altCheck.ok) continue
     if (!isObservatoryReady(status)) {

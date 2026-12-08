@@ -79,23 +79,32 @@ function isFrozenQueueStatus(status: string): boolean {
 }
 
 /**
- * Drop target cannot sit above completed/failed. Waiting rows may move ahead of
- * in-progress work (including mosaics/projects) so FIFO yield works by dragging
- * either the waiting session up or the in-progress project down.
+ * Drop target cannot sit above completed/failed, or above a plain in-progress
+ * session (already imaging and immovable). Waiting rows may still move ahead of
+ * in-progress projects/mosaics for FIFO yield.
  */
-function blocksDropBefore(anchorStatus: string): boolean {
+function blocksDropBefore(
+  anchorStatus: string,
+  anchorIsProject: boolean
+): boolean {
   const anchor = normalizeQueueStatus(anchorStatus)
-  return anchor === 'completed' || anchor === 'failed'
+  if (anchor === 'completed' || anchor === 'failed') return true
+  if (anchor === 'in_progress' && !anchorIsProject) return true
+  return false
 }
 
 function minReorderDropIndex(
   idsWithoutDrag: string[],
-  statusById: Map<string, string>
+  statusById: Map<string, string>,
+  projectModeById: Map<string, boolean>
 ): number {
   let minDrop = 0
   for (let i = 0; i < idsWithoutDrag.length; i += 1) {
-    const status = statusById.get(idsWithoutDrag[i]!)
-    if (status && blocksDropBefore(status)) minDrop = i + 1
+    const id = idsWithoutDrag[i]!
+    const status = statusById.get(id)
+    if (status && blocksDropBefore(status, projectModeById.get(id) === true)) {
+      minDrop = i + 1
+    }
   }
   return minDrop
 }
@@ -142,6 +151,15 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
     return new Map(queueItems.map((item) => [item.id, item.status]))
   }
 
+  function projectModeByIdMap(): Map<string, boolean> {
+    return new Map(
+      queueItems.map((item) => [
+        item.id,
+        item.projectMode === true || item.mosaicMode === true,
+      ])
+    )
+  }
+
   function measureDropIndex(clientY: number, dragId: string, orderedIds: string[]): number {
     const without = orderedIds.filter((id) => id !== dragId)
     if (without.length === 0) return 0
@@ -155,7 +173,7 @@ export function RemoteQueuePanel<T extends RemoteQueuePanelItem>({
         break
       }
     }
-    return Math.max(raw, minReorderDropIndex(without, statusByIdMap()))
+    return Math.max(raw, minReorderDropIndex(without, statusByIdMap(), projectModeByIdMap()))
   }
 
   function clearDragVisual() {

@@ -18,9 +18,22 @@ function isFrozenReorderStatus(status: string): boolean {
   return s === 'completed' || s === 'failed'
 }
 
-function blocksDropBeforeStatus(anchorStatus: string): boolean {
+/**
+ * Anchors that must stay above any dragged row:
+ * - completed / failed (history prefix)
+ * - plain in-progress sessions (already imaging; cannot themselves be moved)
+ *
+ * In-progress projects/mosaics stay yieldable — waiting work may still move ahead
+ * of them (FIFO demotion).
+ */
+function blocksDropBeforeAnchor(
+  anchorStatus: string,
+  anchorIsProject: boolean
+): boolean {
   const anchor = normalizeReorderStatus(anchorStatus)
-  return anchor === 'completed' || anchor === 'failed'
+  if (anchor === 'completed' || anchor === 'failed') return true
+  if (anchor === 'in_progress' && !anchorIsProject) return true
+  return false
 }
 
 function insertIdAtOrder(idsWithoutDrag: string[], dragId: string, dropIndex: number): string[] {
@@ -35,14 +48,16 @@ function sameIdOrder(a: string[], b: string[]): boolean {
 }
 
 /**
- * Reject Move Session orders that jump ahead of completed/failed rows, or that
- * rearrange frozen completed/failed rows. Waiting rows may move ahead of
- * in-progress work for FIFO yield. UI only performs a single-item drag.
+ * Reject Move Session orders that jump ahead of completed/failed rows, or ahead
+ * of a plain in-progress session (already imaging and immovable). Waiting rows
+ * may still move ahead of in-progress projects/mosaics for FIFO yield.
+ * UI only performs a single-item drag.
  */
 export function validateReorderAgainstStatuses(
   previousOrder: string[],
   nextOrder: string[],
-  statusById: Map<string, string>
+  statusById: Map<string, string>,
+  projectModeById: Map<string, boolean> = new Map()
 ): { ok: true } | { error: string } {
   if (previousOrder.length !== nextOrder.length) {
     return { error: 'Session list changed; refresh and try again.' }
@@ -55,33 +70,56 @@ export function validateReorderAgainstStatuses(
   if (new Set(nextOrder).size !== nextOrder.length) return { error: 'Duplicate session ids' }
   if (sameIdOrder(previousOrder, nextOrder)) return { ok: true }
 
-  let dragId: string | null = null
+  // One visual reorder can match multiple single-item interpretations (A moved
+  // down == B moved up). Prefer a candidate the UI would allow dragging.
+  const dragCandidates: string[] = []
   for (const id of previousOrder) {
     const without = previousOrder.filter((rowId) => rowId !== id)
     const dropIndex = nextOrder.indexOf(id)
     if (dropIndex < 0) continue
     if (sameIdOrder(insertIdAtOrder(without, id, dropIndex), nextOrder)) {
-      dragId = id
-      break
+      dragCandidates.push(id)
     }
   }
-  if (!dragId) return { error: 'Invalid session reorder.' }
+  if (dragCandidates.length === 0) return { error: 'Invalid session reorder.' }
 
+  function isMovableDragId(id: string): boolean {
+    const status = statusById.get(id) ?? 'pending'
+    if (isFrozenReorderStatus(status)) return false
+    if (
+      normalizeReorderStatus(status) === 'in_progress' &&
+      projectModeById.get(id) !== true
+    ) {
+      return false
+    }
+    return true
+  }
+
+  const dragId = dragCandidates.find(isMovableDragId) ?? dragCandidates[0]!
   const dragStatus = statusById.get(dragId) ?? 'pending'
   if (isFrozenReorderStatus(dragStatus)) {
     return { error: 'Completed and failed sessions cannot be moved.' }
+  }
+  if (
+    normalizeReorderStatus(dragStatus) === 'in_progress' &&
+    projectModeById.get(dragId) !== true
+  ) {
+    return { error: 'In-progress single-night sessions cannot be moved.' }
   }
 
   const without = previousOrder.filter((rowId) => rowId !== dragId)
   const dropIndex = nextOrder.indexOf(dragId)
   let minDrop = 0
   for (let j = 0; j < without.length; j += 1) {
-    const anchorStatus = statusById.get(without[j]!) ?? 'pending'
-    if (blocksDropBeforeStatus(anchorStatus)) minDrop = j + 1
+    const anchorId = without[j]!
+    const anchorStatus = statusById.get(anchorId) ?? 'pending'
+    const anchorIsProject = projectModeById.get(anchorId) === true
+    if (blocksDropBeforeAnchor(anchorStatus, anchorIsProject)) minDrop = j + 1
   }
   if (dropIndex < minDrop) {
     return {
-      error: 'Cannot move a session ahead of completed or failed sessions.',
+      error:
+        'Cannot move a session ahead of completed, failed, or in-progress single-night sessions.',
     }
   }
 
@@ -130,24 +168,33 @@ export async function reorderSessionPriority(orderedIds: string[]): Promise<{ ok
   const [queue, projects, board] = await Promise.all([listAll(), listProjects(), listBoardEntries()])
   const currentById = new Map<string, string>()
   const statusById = new Map<string, string>()
+  const projectModeById = new Map<string, boolean>()
   for (const row of queue) {
     currentById.set(row.id, row.createdAt)
     statusById.set(row.id, row.status)
+    if (row.projectMode === true) projectModeById.set(row.id, true)
   }
   for (const project of projects) {
     if (!currentById.has(project.id)) currentById.set(project.id, project.createdAt)
     statusById.set(project.id, effectiveProjectStatus(project))
+    projectModeById.set(project.id, true)
   }
   for (const entry of board) {
     if (!currentById.has(entry.id)) currentById.set(entry.id, entry.createdAt)
     if (!statusById.has(entry.id)) statusById.set(entry.id, entry.status)
+    if (entry.projectMode === true) projectModeById.set(entry.id, true)
   }
 
   const previousOrder = Array.from(currentById.entries())
     .sort((a, b) => a[1].localeCompare(b[1]))
     .map(([id]) => id)
   const previousVisible = previousOrder.filter((id) => orderedIds.includes(id))
-  const statusCheck = validateReorderAgainstStatuses(previousVisible, orderedIds, statusById)
+  const statusCheck = validateReorderAgainstStatuses(
+    previousVisible,
+    orderedIds,
+    statusById,
+    projectModeById
+  )
   if ('error' in statusCheck) return statusCheck
 
   const assigned = reassignedCreatedAts(orderedIds, currentById)

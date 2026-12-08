@@ -52,19 +52,46 @@ test('validateReorder allows swapping waiting rows after completed prefix', () =
   )
 })
 
-test('validateReorder allows moving pending ahead of in-progress but not completed', () => {
+test('validateReorder blocks moving ahead of plain in-progress, allows ahead of project', () => {
   const status = new Map([
     ['c1', 'completed'],
-    ['ip', 'in_progress'],
+    ['m33', 'in_progress'],
+    ['sh2', 'pending'],
+    ['p5', 'pending'],
+  ])
+  const plain = new Map([['m33', false], ['sh2', true]])
+  const prev = ['c1', 'm33', 'sh2', 'p5']
+  const aheadOfPlain = validateReorderAgainstStatuses(
+    prev,
+    ['c1', 'sh2', 'm33', 'p5'],
+    status,
+    plain
+  )
+  assert.ok('error' in aheadOfPlain)
+
+  const projectIp = new Map([
+    ['c1', 'completed'],
+    ['sh2', 'in_progress'],
     ['p4', 'pending'],
     ['p5', 'pending'],
   ])
-  const prev = ['c1', 'ip', 'p4', 'p5']
+  const projects = new Map([['sh2', true]])
   assert.equal(
-    validateReorderAgainstStatuses(prev, ['c1', 'p5', 'ip', 'p4'], status).ok,
+    validateReorderAgainstStatuses(
+      ['c1', 'sh2', 'p4', 'p5'],
+      ['c1', 'p5', 'sh2', 'p4'],
+      projectIp,
+      projects
+    ).ok,
     true
   )
-  const aheadOfCompleted = validateReorderAgainstStatuses(prev, ['p5', 'c1', 'ip', 'p4'], status)
+
+  const aheadOfCompleted = validateReorderAgainstStatuses(
+    prev,
+    ['p5', 'c1', 'm33', 'sh2'],
+    status,
+    plain
+  )
   assert.ok('error' in aheadOfCompleted)
 })
 
@@ -75,9 +102,10 @@ test('validateReorder allows moving in-progress project behind waiting rows', ()
     ['p4', 'pending'],
     ['p5', 'pending'],
   ])
+  const projects = new Map([['ip', true]])
   const prev = ['c1', 'ip', 'p4', 'p5']
   assert.equal(
-    validateReorderAgainstStatuses(prev, ['c1', 'p4', 'p5', 'ip'], status).ok,
+    validateReorderAgainstStatuses(prev, ['c1', 'p4', 'p5', 'ip'], status, projects).ok,
     true
   )
 })

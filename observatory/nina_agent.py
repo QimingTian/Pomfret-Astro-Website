@@ -381,6 +381,29 @@ def r2_object_prefix() -> str:
 def r2_credentials_configured() -> bool:
     return bool(r2_account_id() and r2_access_key_id() and r2_secret_access_key() and r2_bucket_name())
 
+
+def _close_urllib_response(resp: object) -> None:
+    """Always close urllib responses (including HTTPError) to avoid CLOSE_WAIT leaks."""
+    close = getattr(resp, "close", None)
+    if not callable(close):
+        return
+    try:
+        close()
+    except Exception:
+        pass
+
+
+def _http_error_body(ex: urllib.error.HTTPError, limit: int = 500) -> str:
+    """Read an HTTPError body and close the socket. Safe for 404/409 paths that used to leak."""
+    try:
+        raw = ex.read().decode("utf-8", errors="replace").strip() if ex.fp else ""
+        return raw[:limit] if raw else ""
+    except Exception:
+        return ""
+    finally:
+        _close_urllib_response(ex)
+
+
 def try_reconcile_queue_schedule() -> None:
     url = str(RECONCILE_QUEUE_URL).strip()
     if not url:
@@ -388,11 +411,13 @@ def try_reconcile_queue_schedule() -> None:
     try:
         req = urllib.request.Request(url, headers=reconcile_queue_headers(), method="GET")
         with urllib.request.urlopen(req, timeout=120) as resp:
+            status = resp.status
             raw = resp.read().decode("utf-8", errors="replace").strip()
-        log(f"Queue schedule reconcile HTTP {resp.status}: {raw[:300]}")
+        log(f"Queue schedule reconcile HTTP {status}: {raw[:300]}")
     except urllib.error.HTTPError as ex:
-        body = ex.read().decode("utf-8", errors="replace").strip() if ex.fp else ""
-        log(f"Queue schedule reconcile HTTP {ex.code}: {body[:300]}")
+        code = ex.code
+        body = _http_error_body(ex, 300)
+        log(f"Queue schedule reconcile HTTP {code}: {body}")
     except Exception as ex:
         log(f"Queue schedule reconcile failed: {ex}")
 
@@ -422,8 +447,9 @@ def report_agent_pulse(nina_running: bool) -> bool:
         post_json(url, {"ninaRunning": nina_running})
         return True
     except urllib.error.HTTPError as ex:
-        body = ex.read().decode("utf-8", errors="replace").strip() if ex.fp else ""
-        log(f"Agent pulse HTTP {ex.code}: {body[:300]}")
+        code = ex.code
+        body = _http_error_body(ex, 300)
+        log(f"Agent pulse HTTP {code}: {body}")
     except Exception as ex:
         log(f"Agent pulse failed: {ex}")
     return False
@@ -492,8 +518,7 @@ def poll_emergency_stop_sequence() -> Optional[bytes]:
     try:
         content = download_bytes(url)
     except urllib.error.HTTPError as ex:
-        if ex.code in (204, 404, 409):
-            return None
+        _close_urllib_response(ex)
         return None
     except Exception as ex:
         log(f"Emergency STOP poll failed: {ex}")
@@ -566,10 +591,12 @@ def agent_events_reader_loop() -> None:
                     if data:
                         _handle_agent_sse_payload(data)
         except urllib.error.HTTPError as ex:
-            if ex.code == 410:
+            code = ex.code
+            _close_urllib_response(ex)
+            if code == 410:
                 log("Agent events SSE disabled by server (410); using poll-only mode.")
                 return
-            log(f"Agent events SSE disconnected: HTTP {ex.code}")
+            log(f"Agent events SSE disconnected: HTTP {code}")
         except Exception as ex:
             log(f"Agent events SSE disconnected: {ex}")
         time.sleep(5)
@@ -1587,22 +1614,20 @@ def run_loop() -> None:
             try:
                 content = download_bytes(SEQUENCE_JSON_URL)
             except urllib.error.HTTPError as ex:
-                if ex.code == 404:
+                code = ex.code
+                if code == 404:
+                    _close_urllib_response(ex)
                     log("No sequence available yet (HTTP 404).")
                     sleep_between_polls()
                     continue
-                if ex.code == 409:
-                    detail = ""
-                    try:
-                        body = ex.read().decode("utf-8", errors="replace").strip()
-                        if body:
-                            detail = f" — {body[:500]}"
-                    except Exception:
-                        pass
+                if code == 409:
+                    body = _http_error_body(ex)
+                    detail = f" — {body}" if body else ""
                     log(f"Sequence not ready yet (HTTP 409, server-side gate not met){detail}.")
                     sleep_between_polls()
                     continue
-                raise
+                body = _http_error_body(ex)
+                raise RuntimeError(f"Sequence poll HTTP {code}: {body or ex.reason}") from None
 
             current_fingerprint = sequence_fingerprint(content)
             last_fingerprint = read_last_fingerprint(jobs_dir)

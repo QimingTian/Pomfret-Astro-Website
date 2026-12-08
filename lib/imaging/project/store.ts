@@ -609,8 +609,33 @@ export async function getActiveOnBoardProject(): Promise<ImagingProject | undefi
 }
 
 /**
- * In-progress project with a sub-session NINA can receive (on-board or not).
- * After the queue row is consumed, further sub-sessions deliver by sub-session id (same as any index).
+ * True when NINA can take a tonight sub for this project without going through its queue row.
+ * Includes pending/scheduled parents whose queue row was already consumed (or never re-queued)
+ * but reconcile still placed a deliverable sub — otherwise the agent starves with an empty queue.
+ */
+export function projectEligibleForDirectSubSessionDelivery(
+  project: ImagingProject,
+  stripNightKey: string | undefined,
+  fifoPeers: Array<{ id: string; createdAt: string }>
+): boolean {
+  if (project.adminApprovalPending === true) return false
+  if (
+    project.status !== 'in_progress' &&
+    project.status !== 'pending' &&
+    project.status !== 'scheduled'
+  ) {
+    return false
+  }
+  if (remainingFramesTotal(project) <= 0) return false
+  if (getDeliverableNight(project, stripNightKey) == null) return false
+  const nightKey = stripNightKey ?? ''
+  if (!nightKey || hasInProgressSessionTonight(project, nightKey)) return true
+  return !projectMustYieldToEarlierFifo(project, fifoPeers, nightKey)
+}
+
+/**
+ * Project with a sub-session NINA can receive (on-board, in-progress, or pending/scheduled
+ * after the queue row is gone). After the first consume, further subs deliver by sub-session id.
  */
 export async function getProjectAwaitingSubSessionDelivery(
   stripNightKey?: string
@@ -625,14 +650,10 @@ export async function getProjectAwaitingSubSessionDelivery(
   }
 
   const candidates = (await readProjects())
-    .filter((p) => p.status === 'in_progress' && remainingFramesTotal(p) > 0)
+    .filter((p) => projectEligibleForDirectSubSessionDelivery(p, stripNightKey, fifoPeers))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
-  return candidates.find((p) => {
-    if (getDeliverableNight(p, stripNightKey) == null) return false
-    if (!nightKey || hasInProgressSessionTonight(p, nightKey)) return true
-    return !projectMustYieldToEarlierFifo(p, fifoPeers, nightKey)
-  })
+  return candidates[0]
 }
 
 /** True while this strip night still has a project night to shoot (not completed). */

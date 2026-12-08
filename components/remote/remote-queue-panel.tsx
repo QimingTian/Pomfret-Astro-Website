@@ -102,9 +102,8 @@ function minReorderDropIndex(
   for (let i = 0; i < idsWithoutDrag.length; i += 1) {
     const id = idsWithoutDrag[i]!
     const status = statusById.get(id)
-    if (status && blocksDropBefore(status, projectModeById.get(id) === true)) {
-      minDrop = i + 1
-    }
+    if (!status || !blocksDropBefore(status, projectModeById.get(id) === true)) break
+    minDrop = i + 1
   }
   return minDrop
 }

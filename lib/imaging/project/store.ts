@@ -468,11 +468,7 @@ export async function getActiveInProgressProject(): Promise<ImagingProject | und
   const all = await readProjects()
   const active = all
     .filter((p) => p.status === 'in_progress')
-    .sort((a, b) => {
-      if (a.onBoard && !b.onBoard) return -1
-      if (!a.onBoard && b.onBoard) return 1
-      return a.createdAt.localeCompare(b.createdAt)
-    })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   return active[0]
 }
 
@@ -527,13 +523,10 @@ export async function getBlockingInProgressProject(
   stripNightKey?: string
 ): Promise<ImagingProject | undefined> {
   const all = await readProjects()
+  // Current Sessions order is createdAt only — onBoard is a delivery claim, not priority.
   const candidates = all
     .filter((p) => p.status === 'in_progress')
-    .sort((a, b) => {
-      if (a.onBoard && !b.onBoard) return -1
-      if (!a.onBoard && b.onBoard) return 1
-      return a.createdAt.localeCompare(b.createdAt)
-    })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
   for (const project of candidates) {
     if (exceptProjectId && project.id === exceptProjectId) continue
@@ -704,14 +697,13 @@ export async function listFifoPeersForYield(): Promise<Array<{ id: string; creat
 }
 
 /**
- * Move Session pause: when an in-progress project is no longer first in FIFO
+ * Move Session pause: when a project is no longer first in Current Sessions order
  * (`createdAt` later than waiting queue rows **or unfinished projects**), treat it as
  * paused — no jump-ahead delivery / full-night altitude hold — so higher-priority
  * sessions can place first.
  *
- * Once this project already has a tonight `scheduled` / `in_progress` sub, it is
- * no longer yielding: later FIFO peers must respect its occupancy / altitude hold.
- * A sub-session already imaging tonight is never paused mid-run.
+ * Only a sub already imaging tonight is unyieldable (do not pause mid-run). A merely
+ * `scheduled` tonight sub must still yield so Move Session can clear/replace it.
  */
 export function projectMustYieldToEarlierFifo(
   project: Pick<ImagingProject, 'id' | 'createdAt' | 'nights'>,
@@ -719,8 +711,6 @@ export function projectMustYieldToEarlierFifo(
   nightKey: string
 ): boolean {
   if (hasInProgressSessionTonight(project as ImagingProject, nightKey)) return false
-  // Already claimed tonight's slot → resume head rules for everything behind us.
-  if (projectHasOpenSessionsForNightKey(project as ImagingProject, nightKey)) return false
   return pending.some(
     (row) => row.id !== project.id && row.createdAt.localeCompare(project.createdAt) < 0
   )

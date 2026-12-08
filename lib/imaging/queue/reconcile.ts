@@ -103,6 +103,18 @@ async function markReconcileRan(): Promise<void> {
  * Their prior scheduled occupancy must be omitted from fifo free so a project cannot
  * dig a hole around its own previous slot (early session + gap + late session).
  */
+function projectNeedsTonightFifoPlacement(project: ImagingProject): boolean {
+  if (project.adminApprovalPending === true) return false
+  if (
+    project.status !== 'pending' &&
+    project.status !== 'scheduled' &&
+    project.status !== 'in_progress'
+  ) {
+    return false
+  }
+  return remainingFramesTotal(project) > 0
+}
+
 export function projectIdsReplannedTonight(
   pending: Array<{ id: string; projectMode?: boolean }>,
   projects: ImagingProject[],
@@ -115,9 +127,7 @@ export function projectIdsReplannedTonight(
   for (const project of projects) {
     if (pendingIds.has(project.id)) continue
     if (activeProjectId && project.id === activeProjectId) continue
-    if (project.status !== 'pending' && project.status !== 'scheduled') continue
-    if (project.adminApprovalPending === true) continue
-    if (remainingFramesTotal(project) <= 0) continue
+    if (!projectNeedsTonightFifoPlacement(project)) continue
     ids.add(project.id)
   }
   return ids
@@ -224,15 +234,15 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
     // yield to earlier peers, place it in-order inside the FIFO loop below so later
     // sessions cannot jump ahead of it.
     const projectsBeforeActive = await listProjects()
-    // After queue consume, pending projects only live in the project store — include them
+    // After queue consume, unfinished projects only live in the project store — include them
     // so Move Session can pause an on-board peer behind an earlier unfinished project.
     const fifoPeers = collectFifoPeersForYield(pending, projectsBeforeActive)
-    const onBoardPeek = projectsBeforeActive.find((p) => p.status === 'in_progress' && p.onBoard)
-    const activePeek = onBoardPeek ?? projectsBeforeActive.find((p) => p.status === 'in_progress')
+    // Current Sessions order is createdAt — not onBoard / updatedAt.
+    const activePeek = [...projectsBeforeActive]
+      .filter((p) => p.status === 'in_progress' && remainingFramesTotal(p) > 0)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
     const activeMustYield =
-      !!activePeek &&
-      remainingFramesTotal(activePeek) > 0 &&
-      projectMustYieldToEarlierFifo(activePeek, fifoPeers, nightKey)
+      !!activePeek && projectMustYieldToEarlierFifo(activePeek, fifoPeers, nightKey)
 
     let activeProject = activeMustYield
       ? undefined
@@ -254,15 +264,15 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
       deadlineMs,
       nowMs
     )
-    // Projects re-placed in the FIFO loop below (queue projectMode rows and pending/scheduled
-    // projects with no queue row) must not keep their old scheduled subs in free time ahead of
-    // their own step — otherwise a project plans around its prior slot, leaves a fake weather
-    // gap between early/late sub-sessions, and later peers also inherit that hole.
+    // Projects re-placed in the FIFO loop below must not keep their old scheduled subs in
+    // free time ahead of their own step — otherwise a project plans around its prior slot,
+    // leaves a fake weather gap between early/late sub-sessions, and later peers inherit it.
+    // Only the non-yielding FIFO-head project keeps its occupancy for later peers.
     const projectsAfterActive = await listProjects()
     const pendingProjectIds = projectIdsReplannedTonight(
       pending,
       projectsAfterActive,
-      activePeek?.id
+      activeProject?.id
     )
     const occupancyForFifoFree = collectTonightProjectSubSessionOccupancy(
       projectsAfterActive,
@@ -285,21 +295,15 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
 
     const pendingIds = new Set(pending.map((p) => p.id))
     const fifoItems: FifoItem[] = pending.map((row) => ({ kind: 'queue', row }))
-    if (
-      activePeek &&
-      remainingFramesTotal(activePeek) > 0 &&
-      !pendingIds.has(activePeek.id)
-    ) {
+    if (activePeek && !pendingIds.has(activePeek.id)) {
       fifoItems.push({ kind: 'active_project', project: activePeek })
     }
-    // Pending projects whose queue row was consumed (or never re-queued) still need a
-    // tonight placement pass; without this, Move Session ahead of an on-board peer is a no-op.
+    // Unfinished projects whose queue row was consumed still need a tonight placement pass
+    // (pending, scheduled, and in_progress peers behind the FIFO head).
     for (const project of projectsBeforeActive) {
       if (pendingIds.has(project.id)) continue
       if (activePeek?.id === project.id) continue
-      if (project.status !== 'pending' && project.status !== 'scheduled') continue
-      if (project.adminApprovalPending === true) continue
-      if (remainingFramesTotal(project) <= 0) continue
+      if (!projectNeedsTonightFifoPlacement(project)) continue
       fifoItems.push({ kind: 'pending_project', project })
     }
     fifoItems.sort((a, b) => {
@@ -375,7 +379,7 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
       if (item.kind === 'pending_project') {
         if (activeProject && item.project.id === activeProject.id) continue
         const project = await getProjectById(item.project.id)
-        if (!project || (project.status !== 'pending' && project.status !== 'scheduled')) continue
+        if (!project || !projectNeedsTonightFifoPlacement(project)) continue
 
         const { plans } = await reconcileOneProjectTonight(
           project,
@@ -405,7 +409,7 @@ export async function reconcilePendingScheduleStatus(options?: ReconcileSchedule
           continue
         }
         const project = await getProjectById(r.id)
-        if (!project || project.status !== 'pending') continue
+        if (!project || !projectNeedsTonightFifoPlacement(project)) continue
 
         const { plans, insight } = await reconcileOneProjectTonight(
           project,

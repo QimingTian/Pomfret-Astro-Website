@@ -110,6 +110,19 @@ test('validateReorder allows moving in-progress project behind waiting rows', ()
   )
 })
 
+test('validateReorder ignores completed rows below the waiting block', () => {
+  const status = new Map([
+    ['a', 'pending'],
+    ['b', 'pending'],
+    ['done', 'completed'],
+  ])
+  // Completed sits at the bottom (late submit, early finish). Waiting rows above stay movable.
+  assert.deepEqual(
+    validateReorderAgainstStatuses(['a', 'b', 'done'], ['b', 'a', 'done'], status),
+    { ok: true }
+  )
+})
+
 test('validateReorder rejects moving completed rows', () => {
   const status = new Map([
     ['c1', 'completed'],

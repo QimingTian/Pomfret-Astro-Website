@@ -39,6 +39,7 @@ import {
   markNightInProgress,
   markProjectOnBoard,
   patchProject,
+  projectEligibleForDirectSubSessionDelivery,
   projectHoldsQueueTonight,
   projectMustYieldToEarlierFifo,
   releaseOnBoardProjectIfNothingDeliverable,
@@ -259,7 +260,7 @@ async function tryDeliverProjectSubSessionTonight(
   )
 }
 
-/** When the on-board project target is too low, try the next in-progress project whose target is up. */
+/** When the on-board project target is too low, try the next FIFO project whose target is up. */
 async function deliverNextEligibleInProgressProjectSubSession(
   status: Awaited<ReturnType<typeof getObservatoryStatus>>,
   skipProjectId: string,
@@ -267,8 +268,13 @@ async function deliverNextEligibleInProgressProjectSubSession(
   allowRedeliverInProgress: boolean,
   deferReasons?: string[]
 ): Promise<NextResponse | null> {
+  const fifoPeers = await listFifoPeersForYield()
   const projects = (await listProjects())
-    .filter((p) => p.status === 'in_progress' && p.id !== skipProjectId && remainingFramesTotal(p) > 0)
+    .filter(
+      (p) =>
+        p.id !== skipProjectId &&
+        projectEligibleForDirectSubSessionDelivery(p, stripNightKey, fifoPeers)
+    )
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   for (const project of projects) {
     const night = getNightForNinaDelivery(project, stripNightKey, { allowRedeliverInProgress })
@@ -282,11 +288,9 @@ async function deliverNextEligibleInProgressProjectSubSession(
       )
     }
     const onBoard = await getActiveOnBoardProject()
+    // Switch telescope claim without rewriting the previous project's night lifecycle.
     if (onBoard && onBoard.id !== project.id) {
-      const nights = onBoard.nights.map((n) =>
-        n.status === 'in_progress' ? { ...n, status: 'scheduled' as const } : n
-      )
-      await patchProject(onBoard.id, { onBoard: false, nights })
+      await patchProject(onBoard.id, { onBoard: false })
     }
     await markProjectOnBoard(project.id)
     const redeliver = night.status === 'in_progress'
@@ -577,8 +581,14 @@ export async function GET(request: NextRequest) {
     const onBoardPausedForFifo =
       activeOnBoardAfterRelease != null &&
       projectMustYieldToEarlierFifo(activeOnBoardAfterRelease, fifoPeers, nightKey)
+    // Altitude hold only protects a project against sessions behind it in Current Sessions order.
+    const onBoardHoldsEarlierThanCandidate =
+      !!activeOnBoardAfterRelease &&
+      candidate.id !== activeOnBoardAfterRelease.id &&
+      activeOnBoardAfterRelease.createdAt.localeCompare(candidate.createdAt) < 0
     if (
       activeOnBoardAfterRelease &&
+      onBoardHoldsEarlierThanCandidate &&
       !onBoardPausedForFifo &&
       projectHoldsQueueTonight(activeOnBoardAfterRelease, nightKey)
     ) {
@@ -591,7 +601,7 @@ export async function GET(request: NextRequest) {
           blockingError = `Multi-night project target is above 30° (${activeOnBoardAfterRelease.target}); other sessions run when it is below 30°.`
           continue
         }
-        if (candidate.projectMode && candidate.id !== activeOnBoardAfterRelease.id) {
+        if (candidate.projectMode) {
           blockingError = `Multi-night project "${activeOnBoardAfterRelease.target}" is above 30°; the next project runs when it is below 30°.`
           continue
         }
@@ -610,7 +620,11 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    if (nextReservedStartMs != null && candidate.id !== holdProject?.id) {
+    const holdEarlierThanCandidate =
+      !!holdProject &&
+      candidate.id !== holdProject.id &&
+      holdProject.createdAt.localeCompare(candidate.createdAt) < 0
+    if (nextReservedStartMs != null && holdEarlierThanCandidate) {
       const estimatedDurationSeconds = estimateDurationSeconds(candidate)
       if (
         !sessionFitsBeforeProjectReservation({

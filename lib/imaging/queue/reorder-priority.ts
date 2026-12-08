@@ -109,12 +109,15 @@ export function validateReorderAgainstStatuses(
 
   const without = previousOrder.filter((rowId) => rowId !== dragId)
   const dropIndex = nextOrder.indexOf(dragId)
+  // Only the leading history/plain-IP prefix is immovable. A completed/failed row
+  // that sits lower in the list must not freeze reordering of waiting rows above it.
   let minDrop = 0
   for (let j = 0; j < without.length; j += 1) {
     const anchorId = without[j]!
     const anchorStatus = statusById.get(anchorId) ?? 'pending'
     const anchorIsProject = projectModeById.get(anchorId) === true
-    if (blocksDropBeforeAnchor(anchorStatus, anchorIsProject)) minDrop = j + 1
+    if (!blocksDropBeforeAnchor(anchorStatus, anchorIsProject)) break
+    minDrop = j + 1
   }
   if (dropIndex < minDrop) {
     return {

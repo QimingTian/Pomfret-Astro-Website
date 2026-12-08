@@ -44,6 +44,12 @@ test('active in-progress project keeps occupying fifo free for later peers', () 
   assert.equal(ids.has('proj-active'), false)
 })
 
+test('yielding in-progress project without queue row is replanned (Move Session)', () => {
+  const yielding = project({ id: 'proj-yield', status: 'in_progress', onBoard: true })
+  const ids = projectIdsReplannedTonight([], [yielding], null)
+  assert.equal(ids.has('proj-yield'), true)
+})
+
 test('exhausted or approval-pending projects are not treated as replanned', () => {
   const done = project({
     id: 'proj-done',

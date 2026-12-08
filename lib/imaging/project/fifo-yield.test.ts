@@ -98,7 +98,7 @@ test('already-imaging tonight sub is not paused mid-run', () => {
   )
 })
 
-test('scheduled tonight sub resumes head rules for later FIFO peers', () => {
+test('scheduled tonight sub still yields so Move Session can reclaim the slot', () => {
   const p = project({
     createdAt: '2026-12-03T03:00:00.000Z',
     nights: [
@@ -122,7 +122,7 @@ test('scheduled tonight sub resumes head rules for later FIFO peers', () => {
       ],
       nightKey
     ),
-    false
+    true
   )
 })
 

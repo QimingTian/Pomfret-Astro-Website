@@ -18,12 +18,9 @@ import {
   dropUndeliveredSubsBeforeNightKey,
   getBlockingInProgressProject,
   getDeliverableNight,
-  getNextPendingProject,
   getProjectById,
   listProjects,
   nextProjectSessionIndex,
-  projectQueueBlockedReason,
-  projectSchedulingBlockedReason,
   remainingFramesTotal,
   replaceScheduledSubsForNightKey,
   projectMustYieldToEarlierFifo,
@@ -2064,22 +2061,9 @@ export async function planAndScheduleProjectTonight(
     }
   }
   const strip = getTonightScheduleStrip(now)
-  const blocker = await getBlockingInProgressProject(projectId, strip.nightKey)
-  if (blocker) {
-    return {
-      status: 'unscheduled',
-      plannedStartIso: null,
-      reasons: [projectSchedulingBlockedReason(blocker)],
-    }
-  }
-  const queueHead = getNextPendingProject(await listProjects())
-  if (queueHead && queueHead.id !== projectId) {
-    return {
-      status: 'unscheduled',
-      plannedStartIso: null,
-      reasons: [projectQueueBlockedReason(queueHead)],
-    }
-  }
+  // Current Sessions order places every unfinished project into leftover free time.
+  // Do not hard-block on another in_progress / FIFO-head project — reconcile owns order,
+  // and moon/altitude gaps are allowed to let a later project cut in when earlier work cannot.
   const insight = computeProjectScheduleInsight(
     project,
     freeIntervals,
@@ -2156,9 +2140,12 @@ export async function reconcileActiveInProgressProjectTonight(
   // sit ahead of a project that already imaged). FIFO yield pauses placement — never
   // rewrite lifecycle status back to pending (queue row is already gone; demoting
   // breaks NINA delivery until something restores in_progress).
-  const onBoard = projects.find((p) => p.status === 'in_progress' && p.onBoard)
-  const blocker = onBoard ?? (await getBlockingInProgressProject())
-  const active = onBoard ?? blocker
+  // FIFO head among in_progress projects (createdAt), not whichever happens to be onBoard.
+  const active =
+    [...projects]
+      .filter((p) => p.status === 'in_progress' && remainingFramesTotal(p) > 0)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0] ??
+    (await getBlockingInProgressProject())
   if (!active || remainingFramesTotal(active) <= 0) return undefined
 
   const pendingForFifo = options?.pendingForFifo

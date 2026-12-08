@@ -2150,18 +2150,12 @@ export async function reconcileActiveInProgressProjectTonight(
   await compactOrphanProjects()
   const nightKey = getTonightScheduleStrip(now).nightKey
   await dropUndeliveredSubsBeforeNightKey(nightKey)
-  let projects = await listProjects()
+  const projects = await listProjects()
 
-  const inProgressRows = projects
-    .filter((p) => p.status === 'in_progress')
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  if (inProgressRows.length > 1) {
-    for (const extra of inProgressRows.slice(1)) {
-      await patchProject(extra.id, { status: 'pending' })
-    }
-    projects = await listProjects()
-  }
-
+  // Multiple in_progress projects are valid after Move Session (an earlier peer can
+  // sit ahead of a project that already imaged). FIFO yield pauses placement — never
+  // rewrite lifecycle status back to pending (queue row is already gone; demoting
+  // breaks NINA delivery until something restores in_progress).
   const onBoard = projects.find((p) => p.status === 'in_progress' && p.onBoard)
   const blocker = onBoard ?? (await getBlockingInProgressProject())
   const active = onBoard ?? blocker

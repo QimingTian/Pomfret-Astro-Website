@@ -1485,6 +1485,18 @@ function planFreshTonightSubSessions(
 
     const { finalPlans, placedStart, actualDurationMs, cursorMs, planningEndMs } = best
     const placedEnd = placedStart + actualDurationMs
+
+    // An extra session on the same night has to earn its own overhead; otherwise skip the
+    // leftover stub (e.g. a 1-frame tail after a <1h overhead cliff) and advance past it.
+    if (plans.length > 0 && !earnsItsOverhead(best)) {
+      workingFree = subtractOccupiedFromFree(workingFree, {
+        startMs: placedStart,
+        endMs: placedEnd,
+      })
+      globalCursorMs = Math.max(globalCursorMs, placedEnd)
+      continue
+    }
+
     const remainingBefore = workingRemaining.map((r) => ({ ...r }))
 
     plans.push({

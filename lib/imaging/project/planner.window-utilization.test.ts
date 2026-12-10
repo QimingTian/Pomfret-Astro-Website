@@ -89,17 +89,18 @@ test('planTonightSubSessions still plans one continuous run when the whole night
 
 test('planTonightSubSessions leaves a clear spell alone when it cannot earn its overhead', () => {
   const { windowStart, windowEnd } = tonight()
-  // 50 minutes of clear sky above 30°: not enough for 60 min of session overhead plus a frame.
+  // 35 minutes of clear sky above 30°: with 25 min short-session overhead (15 min base + 10 min
+  // cooling), at most 10 min of exposure fits — less than the overhead it burns.
   const spellStart = Date.parse('2026-09-17T01:40:00.000Z')
   const weather = [
-    { startMs: spellStart, endMs: spellStart + 50 * 60_000 },
+    { startMs: spellStart, endMs: spellStart + 35 * 60_000 },
     { startMs: Date.parse('2026-09-17T06:00:00.000Z'), endMs: windowEnd },
   ]
   const free = [{ startMs: windowStart, endMs: windowEnd }]
 
   const plans = planTonightSubSessions(m33ShoProject(), free, weather, NOON_ET)
 
-  assert.equal(plans.length, 1, 'a 50-minute spell is not worth a whole session for one frame')
+  assert.equal(plans.length, 1, 'a 35-minute spell is not worth a whole session for 10 min of exposure')
   assert.ok(
     Date.parse(plans[0]!.plannedStartIso) >= Date.parse('2026-09-17T05:00:00.000Z'),
     `expected the single run in the long clear spell, got ${plans[0]!.plannedStartIso}`

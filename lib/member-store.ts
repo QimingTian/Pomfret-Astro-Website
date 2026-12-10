@@ -408,10 +408,10 @@ function invalidateMemberReadCache(): void {
   memberReadCache = null
 }
 
-async function readUsers(): Promise<MemberUser[]> {
+async function readUsers(options: { bypassCache?: boolean } = {}): Promise<MemberUser[]> {
   if (postgresReadsEnabled()) {
     const now = Date.now()
-    if (memberReadCache && now - memberReadCache.at < MEMBER_READ_CACHE_MS) {
+    if (!options.bypassCache && memberReadCache && now - memberReadCache.at < MEMBER_READ_CACHE_MS) {
       return memberReadCache.users.map((u) => ({ ...u }))
     }
     const { loadMembersFromPostgres } = await import('@/lib/db/read')
@@ -496,7 +496,12 @@ async function writeUsernameIndex(index: Record<string, string>): Promise<void> 
 
 export async function getMemberById(id: string): Promise<MemberUser | undefined> {
   const users = await readUsers()
-  return users.find((u) => u.id === id)
+  const hit = users.find((u) => u.id === id)
+  if (hit || !postgresReadsEnabled()) return hit
+  // A miss may just mean the cached list predates this account (e.g. registered on another
+  // instance). Re-read once so new accounts are visible immediately on every instance.
+  const fresh = await readUsers({ bypassCache: true })
+  return fresh.find((u) => u.id === id)
 }
 
 export async function getMemberByEmail(email: string): Promise<MemberUser | undefined> {

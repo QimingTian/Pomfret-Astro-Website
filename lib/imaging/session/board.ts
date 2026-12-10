@@ -275,8 +275,7 @@ async function writeEntries(entries: SessionBoardEntry[]): Promise<void> {
   if (kvEnabled()) {
     const ok = await kvSetJson(boardKvKey(), { entries: trimmed })
     if (ok) {
-      const { mirrorSessionBoard } = await import('@/lib/db/mirror')
-      await mirrorSessionBoard(trimmed)
+      // Redis is live; Postgres backup is refreshed by the daily cron (no per-write mirror).
       emitSiteSessionsChanged('board')
       return
     }

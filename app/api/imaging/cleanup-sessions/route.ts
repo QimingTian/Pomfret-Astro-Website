@@ -3,6 +3,7 @@ import '@/lib/observatory-site-als'
 
 import { imagingCorsOptions, withImagingCors } from '@/lib/imaging-queue-auth'
 import { cronAuthorized } from '@/lib/cron-auth'
+import { backfillPostgresFromKv } from '@/lib/db/backfill'
 import {
   runImagingRetentionCleanup,
   runImagingScheduleMaintenance,
@@ -42,11 +43,23 @@ export async function GET(request: NextRequest) {
     })
   }
 
+  // Daily Postgres backup of the Redis-live imaging docs. The stores no longer mirror
+  // every write, so this is what keeps the Postgres copy current.
+  let backup: { ok: boolean; error?: string } = { ok: true }
+  try {
+    const result = await backfillPostgresFromKv({ hotDocsOnly: true })
+    backup = result.ok ? { ok: true } : { ok: false, error: result.error }
+  } catch (error) {
+    console.error('[cron] hot-doc Postgres backup failed', error)
+    backup = { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+
   const purgedIds = perSite.flatMap((s) => s.ids)
   return withImagingCors({
     ok: true as const,
     purged: purgedIds.length,
     ids: purgedIds,
     perSite,
+    backup,
   })
 }

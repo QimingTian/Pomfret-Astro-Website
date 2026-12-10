@@ -85,8 +85,7 @@ async function writeAll(windows: AdminClosedWindow[]): Promise<void> {
   if (kvEnabled()) {
     const ok = await kvSetJson(closedWindowsKvKey(), { windows: sorted })
     if (ok) {
-      const { mirrorAdminClosedWindows } = await import('@/lib/db/mirror')
-      await mirrorAdminClosedWindows(sorted)
+      // Redis is live; Postgres backup is refreshed by the daily cron (no per-write mirror).
       return
     }
   }

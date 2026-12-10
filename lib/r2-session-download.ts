@@ -127,6 +127,7 @@ export async function upsertR2ObjectKey(queueId: string, objectKey: string): Pro
   if (!isAllowedSessionObjectKey(queueId, objectKey)) {
     throw new Error('Invalid R2 object key for session')
   }
+  invalidateR2MapCache(objectMapKey())
   if (postgresReadsEnabled()) {
     const { mirrorR2ObjectKey } = await import('@/lib/db/mirror')
     await mirrorR2ObjectKey('object', queueId, objectKey)
@@ -143,6 +144,7 @@ export async function upsertR2PreviewObjectKey(queueId: string, objectKey: strin
   if (!isAllowedSessionObjectKey(queueId, objectKey)) {
     throw new Error('Invalid R2 preview object key for session')
   }
+  invalidateR2MapCache(previewMapKey())
   if (postgresReadsEnabled()) {
     const { mirrorR2ObjectKey } = await import('@/lib/db/mirror')
     await mirrorR2ObjectKey('preview', queueId, objectKey)
@@ -156,6 +158,7 @@ export async function upsertR2PreviewObjectKey(queueId: string, objectKey: strin
 }
 
 async function removeR2ObjectKeyMapping(queueId: string): Promise<void> {
+  invalidateR2MapCache(objectMapKey())
   if (postgresReadsEnabled()) {
     const { mirrorR2ObjectKey } = await import('@/lib/db/mirror')
     await mirrorR2ObjectKey('object', queueId, null)
@@ -169,6 +172,7 @@ async function removeR2ObjectKeyMapping(queueId: string): Promise<void> {
 }
 
 async function removeR2PreviewObjectKeyMapping(queueId: string): Promise<void> {
+  invalidateR2MapCache(previewMapKey())
   if (postgresReadsEnabled()) {
     const { mirrorR2ObjectKey } = await import('@/lib/db/mirror')
     await mirrorR2ObjectKey('preview', queueId, null)
@@ -181,18 +185,38 @@ async function removeR2PreviewObjectKeyMapping(queueId: string): Promise<void> {
   await mirrorR2ObjectKey('preview', queueId, null)
 }
 
+/**
+ * Per-isolate memo of the R2 queue→object maps. Without it every
+ * `hasR2ObjectForQueueId` call re-read the whole `r2_object_map` table from Postgres.
+ * Entries are dropped on every upsert/remove for that map.
+ */
+const R2_MAP_READ_CACHE_MS = 30_000
+const r2MapReadCache = new Map<string, { at: number; map: Record<string, string> }>()
+
+function invalidateR2MapCache(kvKey: string): void {
+  r2MapReadCache.delete(kvKey)
+}
+
 async function r2MapMerged(kind: 'object' | 'preview', kvKey: string): Promise<Record<string, string>> {
+  const now = Date.now()
+  const cached = r2MapReadCache.get(kvKey)
+  if (cached && now - cached.at < R2_MAP_READ_CACHE_MS) return { ...cached.map }
+
+  let map: Record<string, string> | null = null
   if (postgresReadsEnabled()) {
     try {
       const { loadR2MapFromPostgres } = await import('@/lib/db/read')
-      const pg = await loadR2MapFromPostgres(kind)
-      if (pg) return pg
+      map = await loadR2MapFromPostgres(kind)
     } catch (error) {
       console.error('[pg-read] r2 map failed; using KV', error)
     }
   }
-  const current = await kvGetJson<MappingPayload>(kvKey)
-  return current?.byQueueId && typeof current.byQueueId === 'object' ? { ...current.byQueueId } : {}
+  if (!map) {
+    const current = await kvGetJson<MappingPayload>(kvKey)
+    map = current?.byQueueId && typeof current.byQueueId === 'object' ? { ...current.byQueueId } : {}
+  }
+  r2MapReadCache.set(kvKey, { at: now, map })
+  return { ...map }
 }
 
 export async function getR2ObjectKey(queueId: string): Promise<string> {

@@ -5,6 +5,11 @@ import {
   validateReorderAgainstStatuses,
 } from '@/lib/imaging/queue/reorder-priority'
 
+/** `validateReorderAgainstStatuses` returns `{ ok: true }` or `{ error }`; narrow before reading `ok`. */
+function isReorderOk(result: ReturnType<typeof validateReorderAgainstStatuses>): boolean {
+  return 'ok' in result && result.ok === true
+}
+
 test('reassignedCreatedAts maps new order onto sorted original timestamps', () => {
   const current = new Map([
     ['a', '2026-01-01T00:00:03.000Z'],
@@ -47,7 +52,7 @@ test('validateReorder allows swapping waiting rows after completed prefix', () =
   ])
   const prev = ['c1', 'c2', 'ip', 'p4', 'p5']
   assert.equal(
-    validateReorderAgainstStatuses(prev, ['c1', 'c2', 'ip', 'p5', 'p4'], status).ok,
+    isReorderOk(validateReorderAgainstStatuses(prev, ['c1', 'c2', 'ip', 'p5', 'p4'], status)),
     true
   )
 })
@@ -77,12 +82,14 @@ test('validateReorder blocks moving ahead of plain in-progress, allows ahead of 
   ])
   const projects = new Map([['sh2', true]])
   assert.equal(
-    validateReorderAgainstStatuses(
-      ['c1', 'sh2', 'p4', 'p5'],
-      ['c1', 'p5', 'sh2', 'p4'],
-      projectIp,
-      projects
-    ).ok,
+    isReorderOk(
+      validateReorderAgainstStatuses(
+        ['c1', 'sh2', 'p4', 'p5'],
+        ['c1', 'p5', 'sh2', 'p4'],
+        projectIp,
+        projects
+      )
+    ),
     true
   )
 
@@ -105,7 +112,7 @@ test('validateReorder allows moving in-progress project behind waiting rows', ()
   const projects = new Map([['ip', true]])
   const prev = ['c1', 'ip', 'p4', 'p5']
   assert.equal(
-    validateReorderAgainstStatuses(prev, ['c1', 'p4', 'p5', 'ip'], status, projects).ok,
+    isReorderOk(validateReorderAgainstStatuses(prev, ['c1', 'p4', 'p5', 'ip'], status, projects)),
     true
   )
 })

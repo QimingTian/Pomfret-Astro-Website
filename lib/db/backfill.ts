@@ -19,7 +19,18 @@ import type { MemberUser } from '@/lib/member-store'
 import { OBSERVATORY_SITES } from '@/lib/observatory-sites'
 import { scopedKvKey, withObservatorySiteAsync } from '@/lib/observatory-site-scope'
 
-export async function backfillPostgresFromKv(): Promise<{ ok: true; skipped?: string } | { ok: false; error: string }> {
+/**
+ * Copy KV documents into Postgres.
+ *
+ * `hotDocsOnly` copies just the Redis-live imaging docs (queue, projects, board, audit,
+ * closed windows). The daily cron uses it as the hot-doc backup, since the stores no
+ * longer mirror every write to Postgres. Full mode also covers members, equipment,
+ * R2 maps and member saved sessions/history.
+ */
+export async function backfillPostgresFromKv(
+  options: { hotDocsOnly?: boolean } = {}
+): Promise<{ ok: true; skipped?: string } | { ok: false; error: string }> {
+  const hotDocsOnly = options.hotDocsOnly === true
   if (!isDatabaseConfigured()) return { ok: false, error: 'DATABASE_URL is not set' }
   if (!kvEnabled()) return { ok: false, error: 'KV is not configured; refusing to backfill' }
 
@@ -32,7 +43,7 @@ export async function backfillPostgresFromKv(): Promise<{ ok: true; skipped?: st
     return (await kvGetJson<T>(key)) as T | undefined
   }
 
-  const membersDoc = await kvPresent<{ users?: MemberUser[] }>('member-users')
+  const membersDoc = hotDocsOnly ? undefined : await kvPresent<{ users?: MemberUser[] }>('member-users')
   const members = membersDoc?.users ?? []
   if (membersDoc) await mirrorMembers(members)
 
@@ -107,7 +118,7 @@ export async function backfillPostgresFromKv(): Promise<{ ok: true; skipped?: st
         )
       }
 
-      const equipment = await kvPresent<{ rigs?: unknown }>(imagingEquipmentKvKey())
+      const equipment = hotDocsOnly ? undefined : await kvPresent<{ rigs?: unknown }>(imagingEquipmentKvKey())
       if (equipment) await mirrorImagingEquipment(equipment.rigs ?? equipment)
 
       const windowsDoc = await kvPresent<{ windows?: Array<Record<string, unknown>> }>(
@@ -124,6 +135,8 @@ export async function backfillPostgresFromKv(): Promise<{ ok: true; skipped?: st
           })) as Parameters<typeof mirrorAdminClosedWindows>[0]
         )
       }
+
+      if (hotDocsOnly) return
 
       const objectsDoc = await kvPresent<{ byQueueId?: Record<string, string> }>(
         scopedKvKey('imaging-r2-object-map')
@@ -142,7 +155,7 @@ export async function backfillPostgresFromKv(): Promise<{ ok: true; skipped?: st
     })
   }
 
-  for (const user of members) {
+  for (const user of hotDocsOnly ? [] : members) {
     const saved = (await kvGetJson<{ sessions?: Array<Record<string, unknown>> }>(`member-saved-sessions:${user.id}`))
       ?.sessions ?? []
     if (saved.length > 0) {

@@ -295,8 +295,7 @@ async function persist(): Promise<void> {
   const statusChanged = nextSig !== lastQueueStatusSignature()
   if (kvEnabled()) {
     await kvSetJson(queueKvKey(), { requests: snapshot })
-    const { mirrorImagingQueue } = await import('@/lib/db/mirror')
-    await mirrorImagingQueue(snapshot)
+    // Redis is live; Postgres backup is refreshed by the daily cron (no per-write mirror).
     if (statusChanged) {
       setLastQueueStatusSignature(nextSig)
       emitSiteSessionsChanged('queue')

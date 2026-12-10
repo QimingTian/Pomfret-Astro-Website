@@ -107,8 +107,6 @@ async function writeEntries(entries: AuditLogEntry[]): Promise<void> {
   if (kvEnabled()) {
     const ok = await kvSetJson(auditKvKey(), { entries: trimmed })
     if (ok) {
-      const { mirrorAuditLog } = await import('@/lib/db/mirror')
-      await mirrorAuditLog(trimmed)
       const mem = memoryEntries()
       mem.splice(0, mem.length, ...trimmed)
       return
@@ -142,8 +140,6 @@ async function compareAndWriteEntries(
     const nextRaw = JSON.stringify({ entries: trimmed })
     const ok = await kvCompareAndSet(auditKvKey(), raw ?? '', nextRaw)
     if (ok) {
-      const { mirrorAuditLog } = await import('@/lib/db/mirror')
-      await mirrorAuditLog(trimmed)
       const mem = memoryEntries()
       mem.splice(0, mem.length, ...trimmed)
       return

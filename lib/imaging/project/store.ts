@@ -288,8 +288,7 @@ async function writeProjects(projects: ImagingProject[]): Promise<void> {
   if (kvEnabled()) {
     const ok = await kvSetJson(projectsKvKey(), { projects: trimmed })
     if (ok) {
-      const { mirrorImagingProjects } = await import('@/lib/db/mirror')
-      await mirrorImagingProjects(trimmed)
+      // Redis is live; Postgres backup is refreshed by the daily cron (no per-write mirror).
       const mem = memoryProjects()
       mem.splice(0, mem.length, ...trimmed)
       if (prevSig !== nextSig) emitSiteSessionsChanged('projects')

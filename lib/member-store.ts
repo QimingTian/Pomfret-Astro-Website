@@ -395,11 +395,32 @@ async function readUsersFromKvOrMemory(): Promise<MemberUser[]> {
   return hydrateUsers(memoryUsers())
 }
 
+/**
+ * Members are Postgres-live. Every site poll and authenticated request resolves the
+ * current member, which used to re-read the whole `users` + `memberships` tables each
+ * time. A short per-isolate memo removes that read storm. Writes in this isolate drop
+ * the memo immediately; other isolates pick up changes within `MEMBER_READ_CACHE_MS`.
+ */
+const MEMBER_READ_CACHE_MS = 30_000
+let memberReadCache: { at: number; users: MemberUser[] } | null = null
+
+function invalidateMemberReadCache(): void {
+  memberReadCache = null
+}
+
 async function readUsers(): Promise<MemberUser[]> {
   if (postgresReadsEnabled()) {
+    const now = Date.now()
+    if (memberReadCache && now - memberReadCache.at < MEMBER_READ_CACHE_MS) {
+      return memberReadCache.users.map((u) => ({ ...u }))
+    }
     const { loadMembersFromPostgres } = await import('@/lib/db/read')
     const pg = await loadMembersFromPostgres()
-    if (pg) return hydrateUsers(pg)
+    if (pg) {
+      const hydrated = hydrateUsers(pg)
+      memberReadCache = { at: now, users: hydrated }
+      return hydrated.map((u) => ({ ...u }))
+    }
     // Postgres is live for members — do not silently treat a failed read as "no users".
     throw new Error('MEMBER_STORE_POSTGRES_UNAVAILABLE')
   }
@@ -407,7 +428,16 @@ async function readUsers(): Promise<MemberUser[]> {
 }
 
 async function writeUsers(users: MemberUser[]): Promise<void> {
+  invalidateMemberReadCache()
   const trimmed = users.length > MAX_USERS ? users.slice(-MAX_USERS) : users
+  try {
+    await writeUsersToStores(trimmed)
+  } finally {
+    invalidateMemberReadCache()
+  }
+}
+
+async function writeUsersToStores(trimmed: MemberUser[]): Promise<void> {
   if (postgresReadsEnabled()) {
     const { mirrorMembers } = await import('@/lib/db/mirror')
     await mirrorMembers(trimmed)

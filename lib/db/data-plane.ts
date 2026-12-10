@@ -2,8 +2,10 @@
  * Durable data plane — one source of truth per document.
  *
  * Redis (Upstash) is LIVE for hot imaging docs. The website always reads these keys.
- * Postgres holds a write-through backup of the same docs, used only when a Redis key
- * is missing (never when the key exists as an empty list).
+ * Postgres holds a backup of the same docs, used only when a Redis key is missing
+ * (never when the key exists as an empty list). The backup is refreshed once a day by
+ * the cleanup cron (`backfillPostgresFromKv({ hotDocsOnly: true })`), not on every write,
+ * so Postgres can lag Redis by up to a day.
  *
  * Postgres is LIVE for members, equipment, R2 maps, saved sessions, and
  * member session history. When DATABASE_URL is set, those stores must not prefer Redis.

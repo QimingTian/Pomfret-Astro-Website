@@ -1145,8 +1145,11 @@ export default function PlanPage() {
       }
     }
 
-    /* Path 1: engine local catalog via stel.getObj designation matching. */
-    const directHit = tryEngineGetObj(stel, [q])
+    /* Path 1: engine local catalog via stel.getObj designation matching (with common spacing variants). */
+    const directHit = tryEngineGetObj(
+      stel,
+      buildEngineResolveCandidates({ canonicalName: q, aliases: [] }, q)
+    )
     if (directHit) {
       if (lockEngineObj(directHit, q)) {
         setSearchLoading(false)

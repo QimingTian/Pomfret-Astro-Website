@@ -511,7 +511,11 @@ export async function getMemberByEmail(email: string): Promise<MemberUser | unde
   const id = index[normalized]
   if (id) return getMemberById(id)
   const users = await readUsers()
-  return users.find((u) => u.email === normalized)
+  const hit = users.find((u) => u.email === normalized)
+  if (hit || !postgresReadsEnabled()) return hit
+  // A miss may mean the cached list predates a brand-new signup on another instance.
+  const fresh = await readUsers({ bypassCache: true })
+  return fresh.find((u) => u.email === normalized)
 }
 
 export async function getMemberByUsername(username: string): Promise<MemberUser | undefined> {
@@ -521,7 +525,11 @@ export async function getMemberByUsername(username: string): Promise<MemberUser 
   const id = index[normalized]
   if (id) return getMemberById(id)
   const users = await readUsers()
-  return users.find((u) => normalizeMemberUsername(u.username) === normalized)
+  const hit = users.find((u) => normalizeMemberUsername(u.username) === normalized)
+  if (hit || !postgresReadsEnabled()) return hit
+  // A miss may mean the cached list predates a brand-new signup on another instance.
+  const fresh = await readUsers({ bypassCache: true })
+  return fresh.find((u) => normalizeMemberUsername(u.username) === normalized)
 }
 
 export async function createMember(input: {
@@ -619,7 +627,7 @@ export async function createMember(input: {
     imagingRejectedAt: null,
   })
 
-  const users = await readUsers()
+  const users = await readUsers({ bypassCache: true })
   users.push(user)
   await writeUsers(users)
 

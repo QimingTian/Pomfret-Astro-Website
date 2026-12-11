@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { checkAuthRateLimitAsync } from '@/lib/auth-rate-limit'
+import { checkAuthRateLimitAsync, checkRateLimit, clientIpKey } from '@/lib/auth-rate-limit'
 import {
   generateEmailVerificationToken,
   sendEmailVerificationEmail,
@@ -10,14 +10,9 @@ import { createMember } from '@/lib/member-store'
 
 export const runtime = 'nodejs'
 
-export async function POST(request: NextRequest) {
-  if (!(await checkAuthRateLimitAsync(request, 'signup', 10))) {
-    return NextResponse.json(
-      { ok: false, error: 'Too many signup attempts. Try again later.' },
-      { status: 429 }
-    )
-  }
+const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,32}$/
 
+export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const email = typeof body.email === 'string' ? body.email : ''
   const password = typeof body.password === 'string' ? body.password : ''
@@ -28,6 +23,43 @@ export async function POST(request: NextRequest) {
     typeof body.affiliation === 'string' && body.affiliation.trim()
       ? body.affiliation.trim()
       : 'guest'
+
+  // Reject basic format errors before consuming shared-IP rate-limit budget so a few
+  // typos on campus Wi-Fi NAT cannot lock out the rest of a classroom.
+  const normalizedEmail = email.trim().toLowerCase()
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return NextResponse.json({ ok: false, error: 'Valid email is required.' }, { status: 400 })
+  }
+  if (!firstName.trim()) {
+    return NextResponse.json({ ok: false, error: 'First name is required.' }, { status: 400 })
+  }
+  if (!lastName.trim()) {
+    return NextResponse.json({ ok: false, error: 'Last name is required.' }, { status: 400 })
+  }
+  if (!username.trim() || !USERNAME_REGEX.test(username.trim())) {
+    return NextResponse.json(
+      { ok: false, error: 'Username must be 3–32 characters (letters, numbers, ., _, -, no spaces).' },
+      { status: 400 }
+    )
+  }
+  if (password.length < 8) {
+    return NextResponse.json(
+      { ok: false, error: 'Password must be at least 8 characters.' },
+      { status: 400 }
+    )
+  }
+
+  // Campus Wi-Fi shares one public IP across a whole classroom, so keep the IP ceiling
+  // high enough for a class signing up together while still throttling per-email spam.
+  const ipOk = await checkAuthRateLimitAsync(request, 'signup', 100)
+  const emailOk = await checkRateLimit(`signup-email:${normalizedEmail}`, 10, 15 * 60 * 1000)
+  if (!ipOk || !emailOk) {
+    console.warn('[auth/signup] rate limited', { ipOk, emailOk, key: clientIpKey(request, 'signup') })
+    return NextResponse.json(
+      { ok: false, error: 'Too many signup attempts. Try again later.' },
+      { status: 429 }
+    )
+  }
 
   const result = await createMember({
     email,

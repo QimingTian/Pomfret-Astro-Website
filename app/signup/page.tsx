@@ -16,6 +16,8 @@ import {
   type AffiliationChoice,
 } from '@/components/signup-affiliation-picker'
 
+const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,32}$/
+
 function SignUpForm() {
   const id = useId()
   const router = useRouter()
@@ -36,6 +38,11 @@ function SignUpForm() {
     e.preventDefault()
     setSubmitting(true)
     setError(null)
+    if (!USERNAME_REGEX.test(username.trim())) {
+      setError('Username must be 3–32 characters (letters, numbers, ., _, -, no spaces).')
+      setSubmitting(false)
+      return
+    }
     if (password !== confirmPassword) {
       setError('Passwords do not match.')
       setSubmitting(false)
@@ -128,7 +135,7 @@ function SignUpForm() {
               </div>
               <div>
                 <label htmlFor={`${id}-username`} className={authLabelClass}>
-                  Username
+                  Username (no spaces)
                 </label>
                 <input
                   id={`${id}-username`}

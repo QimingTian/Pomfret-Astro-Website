@@ -1,18 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { checkAuthRateLimitAsync } from '@/lib/auth-rate-limit'
+import { checkAuthRateLimitAsync, checkRateLimit, clientIpKey } from '@/lib/auth-rate-limit'
 import { buildSessionCookie, createMemberSession } from '@/lib/member-auth'
 import { toPublicMemberUserAsync, verifyMemberCredentials } from '@/lib/member-store'
 
 export const runtime = 'nodejs'
 
 export async function POST(request: NextRequest) {
-  if (!(await checkAuthRateLimitAsync(request, 'login', 20))) {
-    return NextResponse.json(
-      { ok: false, error: 'Too many login attempts. Try again later.' },
-      { status: 429 }
-    )
-  }
-
   const body = await request.json().catch(() => ({}))
   const login =
     typeof body.login === 'string'
@@ -21,6 +14,20 @@ export async function POST(request: NextRequest) {
         ? body.email
         : ''
   const password = typeof body.password === 'string' ? body.password : ''
+
+  // Throttle brute force per account+IP while keeping a generous shared-IP ceiling for
+  // classrooms behind campus NAT Wi-Fi.
+  const normalizedLogin = login.trim().toLowerCase()
+  const ipOk = await checkAuthRateLimitAsync(request, 'login', 120)
+  const accountOk = normalizedLogin
+    ? await checkRateLimit(`${clientIpKey(request, 'login-acct')}:${normalizedLogin}`, 15, 15 * 60 * 1000)
+    : true
+  if (!ipOk || !accountOk) {
+    return NextResponse.json(
+      { ok: false, error: 'Too many login attempts. Try again later.' },
+      { status: 429 }
+    )
+  }
   let user
   try {
     user = await verifyMemberCredentials(login, password)

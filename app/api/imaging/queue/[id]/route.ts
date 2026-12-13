@@ -25,9 +25,10 @@ import {
   type ImagingRequestStatus,
 } from '@/lib/imaging-queue-store'
 import { applyPendingProjectQueueEdit, deleteProjectById, getProjectById } from '@/lib/imaging-project-store'
-import { planAndScheduleProjectTonight } from '@/lib/imaging-project-planner'
-import { applyAdminClosedWindowsToFree } from '@/lib/admin-closed-window-store'
-import { getTonightSchedulingWindow } from '@/lib/sunrise-window'
+import {
+  buildFreeIntervalsForProjectPlacement,
+  planAndScheduleProjectTonight,
+} from '@/lib/imaging-project-planner'
 import { getTonightWeatherPermittedIntervals } from '@/lib/tonight-weather-gate'
 import { deleteR2ObjectForQueueId } from '@/lib/r2-session-download'
 
@@ -279,22 +280,12 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     const weatherIntervals = await getTonightWeatherPermittedIntervals()
     if (weatherIntervals.status === 'ok') {
       const now = new Date()
-      const window = getTonightSchedulingWindow(now)
-      const nowMs = now.getTime()
-      const duskMs = window.nauticalDuskUtc.getTime()
-      const dawnMs = window.nauticalDawnUtc.getTime()
       await planAndScheduleProjectTonight(
         id,
-        await applyAdminClosedWindowsToFree(
-          [
-            {
-              startMs: Math.max(nowMs, duskMs),
-              endMs: dawnMs,
-            },
-          ],
-          duskMs,
-          dawnMs
-        ),
+        await buildFreeIntervalsForProjectPlacement(now, {
+          exceptProjectId: id,
+          schedulingEndMs: weatherIntervals.schedulingEndMs,
+        }),
         weatherIntervals.permittedIntervals,
         now
       )

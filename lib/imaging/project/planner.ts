@@ -13,6 +13,7 @@ import { plannedStartsEquivalent } from '@/lib/imaging/planned-start-stability'
 import { projectNightSubId } from '@/lib/imaging-project-ids'
 import {
   buildNightNinaJson,
+  collectTonightProjectSubSessionOccupancy,
   compactOrphanProjects,
   compactStaleProjectNights,
   dropUndeliveredSubsBeforeNightKey,
@@ -21,6 +22,7 @@ import {
   getProjectById,
   listProjects,
   nextProjectSessionIndex,
+  projectHasOpenSessionsForNightKey,
   remainingFramesTotal,
   replaceScheduledSubsForNightKey,
   projectMustYieldToEarlierFifo,
@@ -36,6 +38,9 @@ import {
   remainingFramesForPanel,
 } from '@/lib/imaging-project-store'
 import { projectAltitudeHoldIntervals } from '@/lib/imaging-project-altitude-hold'
+import { applyAdminClosedWindowsToFree } from '@/lib/admin-closed-window-store'
+import { listBoardEntries } from '@/lib/imaging-session-board'
+import { collectInProgressBoardOccupancy } from '@/lib/imaging/queue/in-progress-board-occupancy'
 import {
   DSO_DITHER_OVERHEAD_SEC,
   dsoCoolingOverheadSeconds,
@@ -1625,6 +1630,55 @@ export function plannerFreeIntervalsBehindInProgressProject(
   return subtractProjectSubsTonight(active, free, nightKey, ['scheduled', 'in_progress'])
 }
 
+/**
+ * Free intervals for planning a project on submit/edit.
+ *
+ * Must match reconcile's leftover free time — never the full night. A brand-new last-FIFO
+ * project used to be planned against dusk→dawn minus only board occupancy, so it jumped to
+ * `scheduled` starting "now" while an earlier in_progress project still held the ≥30° window.
+ */
+export async function buildFreeIntervalsForProjectPlacement(
+  now = new Date(),
+  options?: { exceptProjectId?: string; schedulingEndMs?: number }
+): Promise<Array<{ startMs: number; endMs: number }>> {
+  const window = getTonightSchedulingWindow(now)
+  const nowMs = now.getTime()
+  const duskMs = window.nauticalDuskUtc.getTime()
+  const dawnMs = window.nauticalDawnUtc.getTime()
+  const endMs = Math.min(dawnMs, options?.schedulingEndMs ?? Infinity)
+  const nightKey = getTonightScheduleStrip(now).nightKey
+  if (!(endMs > Math.max(nowMs, duskMs))) return []
+
+  let free: Array<{ startMs: number; endMs: number }> = [
+    { startMs: Math.max(nowMs, duskMs), endMs },
+  ]
+
+  const board = await listBoardEntries()
+  for (const occupied of collectInProgressBoardOccupancy(board, nightKey, duskMs, endMs, nowMs)) {
+    free = subtractOccupiedFromFree(free, occupied)
+  }
+
+  free = await applyAdminClosedWindowsToFree(free, duskMs, endMs)
+
+  const active = await getBlockingInProgressProject(options?.exceptProjectId, nightKey)
+  if (active && projectHasOpenSessionsForNightKey(active, nightKey)) {
+    free = plannerFreeIntervalsBehindInProgressProject(active, free, nightKey, now)
+  }
+
+  // Other projects' tonight subs (active already subtracted above).
+  const occupancy = collectTonightProjectSubSessionOccupancy(
+    await listProjects(),
+    nightKey,
+    duskMs,
+    dawnMs
+  ).filter((occ) => occ.projectId !== options?.exceptProjectId && occ.projectId !== active?.id)
+  for (const occ of occupancy) {
+    free = subtractOccupiedFromFree(free, { startMs: occ.startMs, endMs: occ.endMs })
+  }
+
+  return free
+}
+
 function hasScheduledSubsTonight(project: ImagingProject, nightKey: string): boolean {
   return project.nights.some((n) => n.nightKey === nightKey && n.status === 'scheduled')
 }
@@ -2073,9 +2127,9 @@ export async function planAndScheduleProjectTonight(
     }
   }
   const strip = getTonightScheduleStrip(now)
-  // Current Sessions order places every unfinished project into leftover free time.
-  // Do not hard-block on another in_progress / FIFO-head project — reconcile owns order,
-  // and moon/altitude gaps are allowed to let a later project cut in when earlier work cannot.
+  // Callers must pass leftover free time (see buildFreeIntervalsForProjectPlacement /
+  // reconcile fifoFree). Cut-in into moon/altitude gaps is fine; planning against the
+  // full night while an earlier in_progress project holds ≥30° is not.
   const insight = computeProjectScheduleInsight(
     project,
     freeIntervals,

@@ -44,7 +44,10 @@ import {
 import { getSiteAccessControlSettings } from '@/lib/site-policies'
 import { isPomfretAstroAdmin, membershipForSite } from '@/lib/member-roles'
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
-import { planAndScheduleProjectTonight } from '@/lib/imaging-project-planner'
+import {
+  buildFreeIntervalsForProjectPlacement,
+  planAndScheduleProjectTonight,
+} from '@/lib/imaging-project-planner'
 import {
   PROJECT_HOLD_START_MARGIN_MS,
   getScheduleReservedIntervalsForActiveProject,
@@ -55,8 +58,7 @@ import { getObservatoryStatus, isObservatoryReady } from '@/lib/observatory-stat
 import { getTonightSchedulingWindow } from '@/lib/sunrise-window'
 import { getTonightWeatherPermittedIntervals } from '@/lib/tonight-weather-gate'
 import { listBoardEntries } from '@/lib/imaging-session-board'
-import { applyAdminClosedWindowsToFree, getAdminClosedWindowsInRange } from '@/lib/admin-closed-window-store'
-import { subtractOccupiedFromFree } from '@/lib/imaging-queue-free-intervals'
+import { getAdminClosedWindowsInRange } from '@/lib/admin-closed-window-store'
 import { collectInProgressBoardOccupancy } from '@/lib/imaging/queue/in-progress-board-occupancy'
 import { holdSubmittedSessionIfEmergencyStopBlocking } from '@/lib/imaging-emergency-stop-holds'
 
@@ -441,22 +443,11 @@ export async function POST(request: NextRequest) {
     const project = await getProjectById(result.id)
     if (project) {
       const now = new Date()
-      const window = getTonightSchedulingWindow(now)
-      const nowMs = now.getTime()
-      let freeIntervals = [
-        {
-          startMs: Math.max(nowMs, window.nauticalDuskUtc.getTime()),
-          endMs: Math.min(window.nauticalDawnUtc.getTime(), weatherIntervals.schedulingEndMs ?? Infinity),
-        },
-      ]
-      for (const occupied of boardOccupancy) {
-        freeIntervals = subtractOccupiedFromFree(freeIntervals, occupied)
-      }
-      freeIntervals = await applyAdminClosedWindowsToFree(
-        freeIntervals,
-        window.nauticalDuskUtc.getTime(),
-        Math.min(window.nauticalDawnUtc.getTime(), weatherIntervals.schedulingEndMs ?? Infinity)
-      )
+      // Same leftover free time as reconcile — never plan a last-FIFO project against the full night.
+      const freeIntervals = await buildFreeIntervalsForProjectPlacement(now, {
+        exceptProjectId: project.id,
+        schedulingEndMs: weatherIntervals.schedulingEndMs,
+      })
       insight = await planAndScheduleProjectTonight(
         project.id,
         freeIntervals,

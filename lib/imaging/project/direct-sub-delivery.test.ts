@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  earlierScheduledQueueBlocksDelivery,
   projectEligibleForDirectSubSessionDelivery,
   type ImagingProject,
 } from './store'
@@ -71,6 +72,32 @@ test('pending project without deliverable tonight sub is not eligible', () => {
     ],
   })
   assert.equal(projectEligibleForDirectSubSessionDelivery(p, nightKey, []), false)
+})
+
+test('earlier pending queue row does not block a due project sub', () => {
+  const p = project({
+    status: 'in_progress',
+    createdAt: '2026-12-11T17:43:32.244Z',
+    nights: [scheduledNight()],
+  })
+  const earlierPending = [
+    { id: 'm1', createdAt: '2026-12-06T03:57:20.763Z', status: 'pending' },
+  ]
+  assert.equal(earlierScheduledQueueBlocksDelivery(p, earlierPending, nightKey), false)
+  assert.equal(projectEligibleForDirectSubSessionDelivery(p, nightKey, [], earlierPending), true)
+})
+
+test('earlier scheduled queue row still blocks project delivery', () => {
+  const p = project({
+    status: 'in_progress',
+    createdAt: '2026-12-11T17:43:32.244Z',
+    nights: [scheduledNight()],
+  })
+  const earlierScheduled = [
+    { id: 'm1', createdAt: '2026-12-06T03:57:20.763Z', status: 'scheduled' },
+  ]
+  assert.equal(earlierScheduledQueueBlocksDelivery(p, earlierScheduled, nightKey), true)
+  assert.equal(projectEligibleForDirectSubSessionDelivery(p, nightKey, [], earlierScheduled), false)
 })
 
 test('completed project is never eligible for direct sub delivery', () => {

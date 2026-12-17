@@ -27,6 +27,7 @@ import {
   runJobFromQueueRequest,
 } from '@/lib/imaging/nina/agent-job'
 import {
+  earlierScheduledQueueBlocksDelivery,
   getActiveOnBoardProject,
   getDeliverableNight,
   getNightForNinaDelivery,
@@ -173,11 +174,10 @@ function sequenceJsonFor(r: ImagingRequest): string | null {
 function shouldDeliverProjectSubSessionDirect(
   project: ImagingProject,
   pending: ImagingRequest[],
-  nightKey: string,
-  fifoPeers: Array<{ id: string; createdAt: string }>
+  nightKey: string
 ): boolean {
-  // Move Session demotion: do not jump ahead of earlier FIFO peers unless already imaging.
-  if (projectMustYieldToEarlierFifo(project, fifoPeers, nightKey)) return false
+  // Only an earlier session that is itself scheduled keeps this project from delivering.
+  if (earlierScheduledQueueBlocksDelivery(project, pending, nightKey)) return false
   if (project.onBoard || hasInProgressSessionTonight(project, nightKey)) return true
   return !pending.some((r) => r.id === project.id)
 }
@@ -557,7 +557,7 @@ export async function GET(request: NextRequest) {
   const projectDeferReasons: string[] = []
 
   const directProject = projectForSubDeliveryFresh ?? activeOnBoardAfterRelease
-  if (directProject && shouldDeliverProjectSubSessionDirect(directProject, pending, nightKey, fifoPeers)) {
+  if (directProject && shouldDeliverProjectSubSessionDirect(directProject, pending, nightKey)) {
     const delivered = await tryDeliverProjectSubSessionTonight(
       status,
       nightKey,
@@ -673,7 +673,7 @@ export async function GET(request: NextRequest) {
       activeOnBoardAfterRelease ?? projectForSubDeliveryFresh
     )
 
-    if (projectForSubDeliveryFresh && shouldDeliverProjectSubSessionDirect(projectForSubDeliveryFresh, pending, nightKey, fifoPeers)) {
+    if (projectForSubDeliveryFresh && shouldDeliverProjectSubSessionDirect(projectForSubDeliveryFresh, pending, nightKey)) {
       const delivered = await tryDeliverProjectSubSessionTonight(
         status,
         nightKey,
@@ -720,7 +720,7 @@ export async function GET(request: NextRequest) {
       if (
         stuckProject &&
         allowRedeliverInProgress &&
-        shouldDeliverProjectSubSessionDirect(stuckProject, pending, nightKey, fifoPeers)
+        shouldDeliverProjectSubSessionDirect(stuckProject, pending, nightKey)
       ) {
         const delivered = await tryDeliverProjectSubSessionTonight(
           status,
@@ -809,7 +809,7 @@ export async function GET(request: NextRequest) {
   if (!consumed) {
     if (selected.projectMode) {
       const project = await getProjectById(selected.id)
-      if (project && shouldDeliverProjectSubSessionDirect(project, pending, nightKey, fifoPeers)) {
+      if (project && shouldDeliverProjectSubSessionDirect(project, pending, nightKey)) {
         const delivered = await tryDeliverProjectSubSessionTonight(
           status,
           nightKey,

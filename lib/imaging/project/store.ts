@@ -605,10 +605,34 @@ export async function getActiveOnBoardProject(): Promise<ImagingProject | undefi
  * Includes pending/scheduled parents whose queue row was already consumed (or never re-queued)
  * but reconcile still placed a deliverable sub — otherwise the agent starves with an empty queue.
  */
+/**
+ * Delivery yield is narrower than planning yield. An earlier Current Sessions row that
+ * reconcile left `pending` (no slot tonight) must not block a later project whose
+ * sub-session is already scheduled and due. Only an earlier row that is itself
+ * `scheduled` keeps the telescope.
+ */
+export function earlierScheduledQueueBlocksDelivery(
+  project: Pick<ImagingProject, 'id' | 'createdAt' | 'nights'>,
+  queueRows: Array<{ id: string; createdAt: string; status: string }>,
+  nightKey: string
+): boolean {
+  if (!nightKey || hasInProgressSessionTonight(project as ImagingProject, nightKey)) return false
+  return queueRows.some(
+    (row) =>
+      row.id !== project.id &&
+      row.status === 'scheduled' &&
+      row.createdAt.localeCompare(project.createdAt) < 0
+  )
+}
+
 export function projectEligibleForDirectSubSessionDelivery(
   project: ImagingProject,
   stripNightKey: string | undefined,
-  fifoPeers: Array<{ id: string; createdAt: string }>
+  fifoPeers: Array<{ id: string; createdAt: string }>,
+  queueRows: Array<{ id: string; createdAt: string; status: string }> = fifoPeers.map((row) => ({
+    ...row,
+    status: 'scheduled',
+  }))
 ): boolean {
   if (project.adminApprovalPending === true) return false
   if (
@@ -622,7 +646,7 @@ export function projectEligibleForDirectSubSessionDelivery(
   if (getDeliverableNight(project, stripNightKey) == null) return false
   const nightKey = stripNightKey ?? ''
   if (!nightKey || hasInProgressSessionTonight(project, nightKey)) return true
-  return !projectMustYieldToEarlierFifo(project, fifoPeers, nightKey)
+  return !earlierScheduledQueueBlocksDelivery(project, queueRows, nightKey)
 }
 
 /**
@@ -634,15 +658,21 @@ export async function getProjectAwaitingSubSessionDelivery(
 ): Promise<ImagingProject | undefined> {
   const onBoard = await getActiveOnBoardProject()
   const nightKey = stripNightKey ?? ''
-  const fifoPeers = nightKey ? await listFifoPeersForYield() : []
+  const queueRows = nightKey
+    ? (await listPending()).map((row) => ({
+        id: row.id,
+        createdAt: row.createdAt,
+        status: row.status,
+      }))
+    : []
   if (onBoard && getDeliverableNight(onBoard, stripNightKey)) {
-    // Still imaging tonight → keep delivering. Otherwise respect Move Session FIFO.
+    // Still imaging tonight → keep delivering. Otherwise let an earlier scheduled row go first.
     if (!nightKey || hasInProgressSessionTonight(onBoard, nightKey)) return onBoard
-    if (!projectMustYieldToEarlierFifo(onBoard, fifoPeers, nightKey)) return onBoard
+    if (!earlierScheduledQueueBlocksDelivery(onBoard, queueRows, nightKey)) return onBoard
   }
 
   const candidates = (await readProjects())
-    .filter((p) => projectEligibleForDirectSubSessionDelivery(p, stripNightKey, fifoPeers))
+    .filter((p) => projectEligibleForDirectSubSessionDelivery(p, stripNightKey, [], queueRows))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
   return candidates[0]

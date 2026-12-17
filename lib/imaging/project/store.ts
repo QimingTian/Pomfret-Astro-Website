@@ -5,6 +5,7 @@ import { projectNightSubId } from '@/lib/imaging-project-ids'
 import { dsoSessionDurationSeconds } from '@/lib/imaging-session-overhead'
 import { boardRemove, getBoardEntry, listBoardEntries } from '@/lib/imaging-session-board'
 import { getRequestById, listPending } from '@/lib/imaging-queue-store'
+import { plannedStartIsDue } from '@/lib/imaging/planned-start-due'
 import { emitSiteSessionsChanged } from '@/lib/imaging/site-events'
 import { postgresReadsEnabled } from '@/lib/db'
 import { REDIS_LIVE_KEYS } from '@/lib/db/data-plane'
@@ -608,19 +609,23 @@ export async function getActiveOnBoardProject(): Promise<ImagingProject | undefi
 /**
  * Delivery yield is narrower than planning yield. An earlier Current Sessions row that
  * reconcile left `pending` (no slot tonight) must not block a later project whose
- * sub-session is already scheduled and due. Only an earlier row that is itself
- * `scheduled` keeps the telescope.
+ * sub-session is already scheduled and due. Likewise an earlier row that is `scheduled`
+ * for later tonight must not block this sub: reconcile placed it in the gap before that
+ * row on purpose. Only an earlier scheduled row whose planned start has arrived keeps
+ * the telescope, which is exactly when the queue loop delivers it.
  */
 export function earlierScheduledQueueBlocksDelivery(
   project: Pick<ImagingProject, 'id' | 'createdAt' | 'nights'>,
-  queueRows: Array<{ id: string; createdAt: string; status: string }>,
-  nightKey: string
+  queueRows: Array<{ id: string; createdAt: string; status: string; plannedStartIso?: string | null }>,
+  nightKey: string,
+  nowMs: number = Date.now()
 ): boolean {
   if (!nightKey || hasInProgressSessionTonight(project as ImagingProject, nightKey)) return false
   return queueRows.some(
     (row) =>
       row.id !== project.id &&
       row.status === 'scheduled' &&
+      plannedStartIsDue(row.plannedStartIso, nowMs) &&
       row.createdAt.localeCompare(project.createdAt) < 0
   )
 }
@@ -629,7 +634,7 @@ export function projectEligibleForDirectSubSessionDelivery(
   project: ImagingProject,
   stripNightKey: string | undefined,
   fifoPeers: Array<{ id: string; createdAt: string }>,
-  queueRows: Array<{ id: string; createdAt: string; status: string }> = fifoPeers.map((row) => ({
+  queueRows: Array<{ id: string; createdAt: string; status: string; plannedStartIso?: string | null }> = fifoPeers.map((row) => ({
     ...row,
     status: 'scheduled',
   }))
@@ -663,6 +668,7 @@ export async function getProjectAwaitingSubSessionDelivery(
         id: row.id,
         createdAt: row.createdAt,
         status: row.status,
+        plannedStartIso: row.plannedStartIso ?? null,
       }))
     : []
   if (onBoard && getDeliverableNight(onBoard, stripNightKey)) {

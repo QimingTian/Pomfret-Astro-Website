@@ -87,17 +87,40 @@ test('earlier pending queue row does not block a due project sub', () => {
   assert.equal(projectEligibleForDirectSubSessionDelivery(p, nightKey, [], earlierPending), true)
 })
 
-test('earlier scheduled queue row still blocks project delivery', () => {
+test('earlier scheduled queue row that is due still blocks project delivery', () => {
   const p = project({
     status: 'in_progress',
     createdAt: '2026-12-11T17:43:32.244Z',
     nights: [scheduledNight()],
   })
-  const earlierScheduled = [
-    { id: 'm1', createdAt: '2026-12-06T03:57:20.763Z', status: 'scheduled' },
+  const nowMs = Date.parse('2026-12-08T01:00:00.000Z')
+  const earlierDue = [
+    {
+      id: 'm1',
+      createdAt: '2026-12-06T03:57:20.763Z',
+      status: 'scheduled',
+      plannedStartIso: '2026-12-08T00:30:00.000Z',
+    },
   ]
-  assert.equal(earlierScheduledQueueBlocksDelivery(p, earlierScheduled, nightKey), true)
-  assert.equal(projectEligibleForDirectSubSessionDelivery(p, nightKey, [], earlierScheduled), false)
+  assert.equal(earlierScheduledQueueBlocksDelivery(p, earlierDue, nightKey, nowMs), true)
+})
+
+test('earlier scheduled row planned for later does not block the gap sub before it', () => {
+  const p = project({
+    status: 'in_progress',
+    createdAt: '2026-12-11T17:43:32.244Z',
+    nights: [scheduledNight()],
+  })
+  const nowMs = Date.parse('2026-12-08T01:00:00.000Z')
+  const earlierLater = [
+    {
+      id: 'm1',
+      createdAt: '2026-12-06T03:57:20.763Z',
+      status: 'scheduled',
+      plannedStartIso: '2026-12-08T04:00:00.000Z',
+    },
+  ]
+  assert.equal(earlierScheduledQueueBlocksDelivery(p, earlierLater, nightKey, nowMs), false)
 })
 
 test('completed project is never eligible for direct sub delivery', () => {

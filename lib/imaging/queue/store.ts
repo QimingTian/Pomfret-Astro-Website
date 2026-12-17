@@ -23,7 +23,7 @@ import {
 import { hashSessionPassword } from '@/lib/session-password'
 import { postgresReadsEnabled } from '@/lib/db'
 import { REDIS_LIVE_KEYS } from '@/lib/db/data-plane'
-import { kvEnabled, kvGetString, kvSetJson } from '@/lib/kv-rest'
+import { kvEnabled, kvGetDocumentStrict, kvSetJson } from '@/lib/kv-rest'
 import {
   emitAgentWakePollSequenceDebounced,
   emitSiteSessionsChanged,
@@ -233,7 +233,7 @@ async function applyQueueList(list: ImagingRequest[]): Promise<void> {
 }
 
 async function loadQueueFromKvIntoMemory(): Promise<'hit' | 'miss'> {
-  const raw = await kvGetString(queueKvKey())
+  const raw = await kvGetDocumentStrict(queueKvKey())
   if (raw === undefined) return 'miss'
   try {
     const remote = JSON.parse(raw) as QueueFilePayload

@@ -1,7 +1,7 @@
 import { postgresReadsEnabled } from '@/lib/db'
 import { REDIS_LIVE_KEYS } from '@/lib/db/data-plane'
 import { subtractOccupiedFromFree } from '@/lib/imaging-queue-free-intervals'
-import { kvEnabled, kvGetString, kvSetJson } from '@/lib/kv-rest'
+import { kvEnabled, kvGetDocumentStrict, kvSetJson } from '@/lib/kv-rest'
 import { currentObservatorySiteId, scopedKvKey } from '@/lib/observatory-site-scope'
 
 export type AdminClosedWindow = {
@@ -52,7 +52,7 @@ function normalize(w: AdminClosedWindow): AdminClosedWindow | null {
 
 async function readAll(): Promise<AdminClosedWindow[]> {
   if (kvEnabled()) {
-    const raw = await kvGetString(closedWindowsKvKey())
+    const raw = await kvGetDocumentStrict(closedWindowsKvKey())
     if (raw !== undefined) {
       try {
         const remote = JSON.parse(raw) as Payload

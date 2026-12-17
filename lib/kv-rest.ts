@@ -39,6 +39,42 @@ export async function kvGetString(key: string): Promise<string | undefined> {
   }
 }
 
+export class KvReadError extends Error {
+  constructor(key: string) {
+    super(`Redis read failed for ${key}`)
+    this.name = 'KvReadError'
+  }
+}
+
+/**
+ * Read a hot document and tell "key does not exist" apart from "Redis failed".
+ * `kvGetString` returns undefined for both, which let a transient Upstash error make callers
+ * fall back to a stale Postgres backup and write it over the live document.
+ * Returns the string on hit, undefined only when the key is truly missing; throws KvReadError
+ * after retries when Redis cannot be read.
+ */
+export async function kvGetDocumentStrict(key: string, attempts = 3): Promise<string | undefined> {
+  if (!enabled()) return undefined
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await request('', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(['GET', key]),
+      })
+      if (res.ok) {
+        const body = (await res.json()) as { result?: unknown }
+        if (typeof body.result === 'string') return body.result
+        if (body.result === null) return undefined
+      }
+    } catch {
+      // retry
+    }
+    if (i < attempts - 1) await new Promise((r) => setTimeout(r, 120 * (i + 1)))
+  }
+  throw new KvReadError(key)
+}
+
 export async function kvGetJson<T>(key: string): Promise<T | undefined> {
   const raw = await kvGetString(key)
   if (raw === undefined) return undefined

@@ -1,6 +1,6 @@
 import { postgresReadsEnabled } from '@/lib/db'
 import { REDIS_LIVE_KEYS } from '@/lib/db/data-plane'
-import { kvCompareAndSet, kvEnabled, kvGetJson, kvGetString, kvSetJson } from '@/lib/kv-rest'
+import { kvCompareAndSet, kvEnabled, kvGetDocumentStrict, kvSetJson } from '@/lib/kv-rest'
 import { currentObservatorySiteId, scopedKvKey } from '@/lib/observatory-site-scope'
 import { auditRoutedQueueId, progressLineText, stringish } from '@/lib/session-progress-signal'
 
@@ -72,7 +72,15 @@ export function trimAuditEntries(entries: AuditLogEntry[], max = MAX_ENTRIES): A
 
 async function readEntries(): Promise<AuditLogEntry[]> {
   if (kvEnabled()) {
-    const remote = await kvGetJson<Payload>(auditKvKey())
+    const rawRemote = await kvGetDocumentStrict(auditKvKey())
+    let remote: Payload | null = null
+    if (rawRemote !== undefined) {
+      try {
+        remote = JSON.parse(rawRemote) as Payload
+      } catch {
+        remote = null
+      }
+    }
     const fromKv = normalizeEntries(remote)
     if (fromKv.length > 0) return fromKv
     if (postgresReadsEnabled()) {
@@ -133,7 +141,7 @@ async function compareAndWriteEntries(
   }
 
   for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
-    const raw = await kvGetString(auditKvKey())
+    const raw = await kvGetDocumentStrict(auditKvKey())
     const prev = normalizeEntries(raw ? (JSON.parse(raw) as Payload) : null)
     const next = mutate(prev)
     const trimmed = trimAuditEntries(next)

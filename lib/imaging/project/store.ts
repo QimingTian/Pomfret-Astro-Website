@@ -9,7 +9,7 @@ import { plannedStartIsDue } from '@/lib/imaging/planned-start-due'
 import { emitSiteSessionsChanged } from '@/lib/imaging/site-events'
 import { postgresReadsEnabled } from '@/lib/db'
 import { REDIS_LIVE_KEYS } from '@/lib/db/data-plane'
-import { kvEnabled, kvGetString, kvSetJson } from '@/lib/kv-rest'
+import { kvEnabled, kvGetDocumentStrict, kvSetJson } from '@/lib/kv-rest'
 import { currentObservatorySiteId, scopedKvKey } from '@/lib/observatory-site-scope'
 import type { ObservatorySiteId } from '@/lib/observatory-sites'
 import { snapScheduleBarEndMs, type ScheduleBarPlacement } from '@/lib/imaging-schedule-bar'
@@ -246,7 +246,7 @@ function hydrateProjectSequences(project: ImagingProject): ImagingProject {
 
 async function readProjects(): Promise<ImagingProject[]> {
   if (kvEnabled()) {
-    const raw = await kvGetString(projectsKvKey())
+    const raw = await kvGetDocumentStrict(projectsKvKey())
     if (raw !== undefined) {
       try {
         return normalizeProjects(JSON.parse(raw) as Payload).map(hydrateProjectSequences)

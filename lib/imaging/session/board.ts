@@ -8,7 +8,7 @@ import {
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
 import { postgresReadsEnabled } from '@/lib/db'
 import { REDIS_LIVE_KEYS } from '@/lib/db/data-plane'
-import { kvEnabled, kvGetString, kvSetJson } from '@/lib/kv-rest'
+import { kvEnabled, kvGetDocumentStrict, kvSetJson } from '@/lib/kv-rest'
 import { emitSiteSessionsChanged } from '@/lib/imaging/site-events'
 import { currentObservatorySiteId, scopedKvKey } from '@/lib/observatory-site-scope'
 import type { ObservatorySiteId } from '@/lib/observatory-sites'
@@ -246,7 +246,7 @@ async function freezeScheduleBarOnTerminal(
 
 async function readEntries(): Promise<SessionBoardEntry[]> {
   if (kvEnabled()) {
-    const raw = await kvGetString(boardKvKey())
+    const raw = await kvGetDocumentStrict(boardKvKey())
     if (raw !== undefined) {
       try {
         return normalizeEntries(JSON.parse(raw) as Payload)

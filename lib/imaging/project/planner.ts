@@ -1492,13 +1492,13 @@ function planFreshTonightSubSessions(
     const placedEnd = placedStart + actualDurationMs
 
     // An extra session on the same night has to earn its own overhead; otherwise skip the
-    // leftover stub (e.g. a 1-frame tail after a <1h overhead cliff) and advance past it.
+    // leftover stub (e.g. a 1-frame tail after a <1h overhead cliff). Do not reserve the stub's
+    // time: nothing will shoot it, and a later filter that clears moon or weather inside that
+    // span still needs the window. Step the cursor forward so the same stub is not retried.
     if (plans.length > 0 && !earnsItsOverhead(best)) {
-      workingFree = subtractOccupiedFromFree(workingFree, {
-        startMs: placedStart,
-        endMs: placedEnd,
-      })
-      globalCursorMs = Math.max(globalCursorMs, placedEnd)
+      const nextCursorMs = Math.max(globalCursorMs, placedStart) + PLACEMENT_STEP_MS
+      if (nextCursorMs <= globalCursorMs) break
+      globalCursorMs = nextCursorMs
       continue
     }
 

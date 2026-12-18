@@ -76,3 +76,38 @@ test('planTonightSubSessions still packs Ha first when both H and O remain', () 
     'expected a later O sub after Ha leaves room'
   )
 })
+
+test('rejected Ha stub does not consume the clear window where O can join it', () => {
+  // 2026-12-18: evening is clear but O is moon-blocked, then 2–4 AM ET is clear again and O is up.
+  // After the Ha evening run, only 5 Ha frames remain. That stub does not earn its overhead, but
+  // discarding it must not push the next session to 2:50 and leave 2:00–2:50 unused.
+  const now = new Date('2026-12-18T21:50:00.000Z')
+  const { nauticalDuskUtc } = getTonightSchedulingWindow(now)
+  const windowStart = nauticalDuskUtc.getTime()
+  const midnightEt = Date.parse('2026-12-19T05:00:00.000Z')
+  const twoAmEt = Date.parse('2026-12-19T07:00:00.000Z')
+  const fourAmEt = Date.parse('2026-12-19T09:00:00.000Z')
+  const weather = [
+    { startMs: windowStart, endMs: midnightEt },
+    { startMs: twoAmEt, endMs: fourAmEt },
+  ]
+  const free = [{ startMs: windowStart, endMs: fourAmEt }]
+  const project = sh2224OOnlyProject()
+  project.createdAt = '2026-12-11T17:43:32.244Z'
+  project.cameraCoolingTempC = -10
+  project.remainingByFilter = [
+    { filterName: 'H', exposureSeconds: 300, countRemaining: 72 },
+    { filterName: 'O', exposureSeconds: 300, countRemaining: 162 },
+  ]
+
+  const plans = planTonightSubSessions(project, free, weather, now)
+  const late = plans.filter((plan) => Date.parse(plan.plannedStartIso) >= twoAmEt - 15 * 60_000)
+  assert.ok(late.length >= 1, `expected a session in the 2 AM clear window, got ${JSON.stringify(plans.map((p) => p.plannedStartIso))}`)
+  const startMs = Date.parse(late[0]!.plannedStartIso)
+  assert.ok(
+    startMs <= twoAmEt + 5 * 60_000,
+    `late session should start at the open of the clear window, got ${late[0]!.plannedStartIso}`
+  )
+  const frames = late.reduce((sum, plan) => sum + plan.filterPlansTonight.reduce((s, f) => s + f.count, 0), 0)
+  assert.ok(frames >= 11, `expected the 2 AM window to hold Ha plus O, got ${frames} frame(s)`)
+})

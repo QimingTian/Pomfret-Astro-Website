@@ -164,7 +164,7 @@ test('collectFifoPeersForYield includes pending projects when queue is empty', (
   )
 })
 
-test('collectFifoPeersForYield prefers project createdAt over stale queue stamp', () => {
+test('collectFifoPeersForYield keeps queue createdAt while the queue row still exists', () => {
   const peers = collectFifoPeersForYield(
     [{ id: 'sh2-224', createdAt: '2026-12-03T09:00:00.000Z' }],
     [
@@ -174,6 +174,22 @@ test('collectFifoPeersForYield prefers project createdAt over stale queue stamp'
         onBoard: false,
         createdAt: '2026-12-03T01:00:00.000Z',
         nights: [],
+      }),
+    ]
+  )
+  assert.equal(peers.find((p) => p.id === 'sh2-224')?.createdAt, '2026-12-03T09:00:00.000Z')
+})
+
+test('collectFifoPeersForYield uses project createdAt after the queue row is consumed', () => {
+  const peers = collectFifoPeersForYield(
+    [],
+    [
+      project({
+        id: 'sh2-224',
+        status: 'in_progress',
+        onBoard: true,
+        createdAt: '2026-12-03T01:00:00.000Z',
+        nights: [{ id: 'sh2-224::n1', nightKey: 'x', nightIndex: 1, status: 'scheduled', filterPlansTonight: [{ filterName: 'L', exposureSeconds: 300, count: 1 }] }],
       }),
     ]
   )

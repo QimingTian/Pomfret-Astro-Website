@@ -225,7 +225,7 @@ export async function GET(request: NextRequest) {
     queueIds.add(p.id)
     const project = projectById.get(p.id)
     if (project) {
-      sessions.push(projectRow(project))
+      sessions.push({ ...projectRow(project), createdAt: p.createdAt })
       continue
     }
     sessions.push({

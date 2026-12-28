@@ -722,7 +722,8 @@ export function collectFifoPeersForYield(
       continue
     }
     if (remainingFramesTotal(project as ImagingProject) <= 0) continue
-    // Project `createdAt` wins: Move Session rewrites it after the queue row is gone.
+    // Keep queue `createdAt` while the row exists; project stamp applies after consume.
+    if (byId.has(project.id)) continue
     byId.set(project.id, { id: project.id, createdAt: project.createdAt })
   }
   return Array.from(byId.values())
@@ -825,8 +826,18 @@ function aggregateFilterPlansTotal(panelPlans: FilterPlanRow[][]): FilterPlanRow
   return Array.from(byKey.values())
 }
 
+/** FIFO priority follows queue submission time while the queue row still exists. */
+export function fifoCreatedAtForQueuedProject(
+  queueCreatedAt: string | undefined,
+  projectCreatedAt: string
+): string {
+  return queueCreatedAt ?? projectCreatedAt
+}
+
 export async function createImagingProject(input: CreateImagingProjectInput): Promise<ImagingProject> {
   const ts = new Date().toISOString()
+  const existingQueue = await getRequestById(input.id)
+  const createdAt = existingQueue?.createdAt ?? ts
   const perPanelPlans =
     input.mosaicMode &&
     input.mosaicPanels?.length &&
@@ -857,7 +868,7 @@ export async function createImagingProject(input: CreateImagingProjectInput): Pr
     id: input.id,
     siteId: currentObservatorySiteId(),
     projectMode: true,
-    createdAt: ts,
+    createdAt,
     updatedAt: ts,
     status: 'pending',
     target: input.target,

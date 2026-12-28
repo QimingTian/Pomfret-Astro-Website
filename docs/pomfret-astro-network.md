@@ -1,7 +1,7 @@
 # Pomfret Astro Network
 
 **Status:** Canonical product definition (2026-08-31)  
-**Purpose:** Shared reference for product, About copy, outreach, and multi-site work. For implementation and operations, see the [repository README](../README.md).
+**Purpose:** Shared reference for product, About copy, outreach, and multi-site work. For implementation and operations, the canonical handbook is `lib/documentation/content/handbook.ts` (also rendered as [README.md](../README.md) and on the live site under Documentation).
 
 ## Definition
 

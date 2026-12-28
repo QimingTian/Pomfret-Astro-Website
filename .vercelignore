@@ -11,5 +11,5 @@ Variables/.mplconfig
 Variables/**/*.pyc
 Variables/__pycache__
 observatory
-documentation
+/documentation
 

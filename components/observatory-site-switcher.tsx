@@ -33,17 +33,14 @@ export const DASHBOARD_SITE_TOOL_LINKS = [
   { href: '/dashboard/remote', label: 'Remote' },
 ] as const
 
-/**
- * Documentation handbook — kept in-repo but temporarily hidden from Tools
- * while the prose is revised locally. Re-add to DASHBOARD_TOOL_LINKS / mobile nav when ready.
- */
+/** Documentation handbook. Available without choosing an observatory. */
 export const DASHBOARD_DOCS_TOOL_LINK = {
   href: '/dashboard/documentation',
   label: 'Documentation',
 } as const
 
-/** Tools flyout entries (site-scoped only while Documentation is hidden). */
-export const DASHBOARD_TOOL_LINKS = [...DASHBOARD_SITE_TOOL_LINKS] as const
+/** Tools flyout entries: site tools, then Documentation. */
+export const DASHBOARD_TOOL_LINKS = [...DASHBOARD_SITE_TOOL_LINKS, DASHBOARD_DOCS_TOOL_LINK] as const
 
 export function isDashboardDocumentationPath(pathname: string | null | undefined): boolean {
   return !!pathname && pathname.startsWith('/dashboard/documentation')
@@ -358,7 +355,7 @@ export function DashboardAboutPanel() {
   return null
 }
 
-/** Tools trigger + header-extension flyout (Weather / Plan / Remote). */
+/** Tools trigger + header-extension flyout (Weather / Plan / Remote / Documentation). */
 export function DashboardToolsTrigger() {
   const pathname = usePathname()
   const { active, toolsListId, toolsActive, hasSite, openMenu, toggleMenu, closeMenu } =
@@ -406,6 +403,16 @@ export function DashboardToolsTrigger() {
               </p>
             </li>
           )}
+          <li>
+            <Link
+              href={DASHBOARD_DOCS_TOOL_LINK.href}
+              role="menuitem"
+              onClick={closeMenu}
+              className={`${isDashboardDocumentationPath(pathname) ? glassNavLinkActive : glassNavLink} w-full justify-start whitespace-nowrap`}
+            >
+              <span>{DASHBOARD_DOCS_TOOL_LINK.label}</span>
+            </Link>
+          </li>
         </HeaderFlyoutList>
       </HeaderFlyoutPanel>
     </HeaderFlyoutAnchor>

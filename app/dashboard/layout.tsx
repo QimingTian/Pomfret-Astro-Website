@@ -8,6 +8,7 @@ import { NightModeToggle } from '@/components/night-mode-toggle'
 import { ObservatorySiteProvider, useObservatorySite } from '@/components/observatory-site-provider'
 import {
   DASHBOARD_ABOUT_LINKS,
+  DASHBOARD_DOCS_TOOL_LINK,
   DASHBOARD_SITE_TOOL_LINKS,
   DashboardAboutTrigger,
   DashboardToolsTrigger,
@@ -42,6 +43,7 @@ function DashboardChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const isHomePage = pathname === '/dashboard' || pathname === '/dashboard/about'
   const isProgressMonitor = pathname.startsWith('/dashboard/remote/progress')
+  const isDocsHome = pathname === '/dashboard/documentation'
   const fullBleed = isHomePage
   const [menuOpen, setMenuOpen] = useState(false)
   const member = useMember()
@@ -59,12 +61,14 @@ function DashboardChrome({ children }: { children: React.ReactNode }) {
   const mobileNavItems = [
     ...DASHBOARD_ABOUT_LINKS,
     ...(hasSite ? [...DASHBOARD_SITE_TOOL_LINKS] : []),
+    DASHBOARD_DOCS_TOOL_LINK,
     { href: accountHref, label: accountLabel },
   ]
 
   const navItemActive = (href: string) => {
     if (href === '/dashboard/about') return isHomePage
     if (href === '/dashboard/remote') return pathname?.startsWith('/dashboard/remote') ?? false
+    if (href === '/dashboard/documentation') return pathname?.startsWith('/dashboard/documentation') ?? false
     return pathname === href
   }
 
@@ -148,7 +152,7 @@ function DashboardChrome({ children }: { children: React.ReactNode }) {
         className={
           fullBleed
             ? 'min-h-0 flex-1'
-            : 'mx-auto w-full max-w-[1400px] flex-1 px-4 py-8 sm:px-6 lg:px-10'
+            : `mx-auto w-full max-w-[1400px] flex-1 px-4 pb-8 sm:px-6 lg:px-10 ${isDocsHome ? 'pt-0' : 'pt-8'}`
         }
       >
         {children}

@@ -1,0 +1,45 @@
+import { notFound, redirect } from 'next/navigation'
+import { DocsArticle } from '@/components/documentation/docs-article'
+import {
+  DOCS_BASE_PATH,
+  DOCS_SECTIONS,
+  getDocsPage,
+  getDocsSection,
+} from '@/lib/documentation/catalog'
+
+type Props = {
+  params: { slug: string[] }
+}
+
+export function generateStaticParams() {
+  const params: { slug: string[] }[] = []
+  for (const section of DOCS_SECTIONS) {
+    params.push({ slug: [section.id] })
+    for (const page of section.pages) {
+      params.push({ slug: [section.id, page.slug] })
+    }
+  }
+  return params
+}
+
+export default function DocumentationSlugPage({ params }: Props) {
+  const parts = params.slug.filter(Boolean)
+  if (parts.length === 0) {
+    redirect(DOCS_BASE_PATH)
+  }
+
+  const [sectionId, pageSlug, ...rest] = parts
+  if (!sectionId || rest.length > 0) notFound()
+
+  if (!pageSlug) {
+    const section = getDocsSection(sectionId)
+    const first = section?.pages[0]
+    if (!first) notFound()
+    redirect(`${DOCS_BASE_PATH}/${sectionId}/${first.slug}`)
+  }
+
+  const pageRef = getDocsPage(sectionId, pageSlug)
+  if (!pageRef) notFound()
+
+  return <DocsArticle pageRef={pageRef} />
+}

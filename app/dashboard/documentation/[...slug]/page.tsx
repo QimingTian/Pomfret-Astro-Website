@@ -31,6 +31,10 @@ export default function DocumentationSlugPage({ params }: Props) {
   const [sectionId, pageSlug, ...rest] = parts
   if (!sectionId || rest.length > 0) notFound()
 
+  if (sectionId === 'overview' && pageSlug === 'what-is-pomfret-astro-network') {
+    redirect(`${DOCS_BASE_PATH}/overview/overview`)
+  }
+
   if (!pageSlug) {
     const section = getDocsSection(sectionId)
     const first = section?.pages[0]

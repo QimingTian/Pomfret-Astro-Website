@@ -13,7 +13,6 @@ The technical and operational documentation for the Pomfret Astro Network.
 ## Contents
 
 1. [Overview](#overview)
-   - [What is Pomfret Astro Network](#overview-what-is-pomfret-astro-network)
 2. [Observatory Network and Member System](#observatory-network-and-member-system)
 3. [Automatic Scheduling Algorithm](#automatic-scheduling-algorithm)
 4. [How to Use](#how-to-use)
@@ -47,13 +46,6 @@ The technical and operational documentation for the Pomfret Astro Network.
 ## Chapter 1. Overview
 
 A clear night is the rarest thing an observatory owns. For too long, that night waited on a person in the building. Pomfret Astro Network, or PAN, was built so.
-
-<a id="overview-what-is-pomfret-astro-network"></a>
-
-### What is Pomfret Astro Network
-
-_A clear night is the rarest thing an observatory owns. For too long, that night waited on a person in the building. Pomfret Astro Network, or PAN, was built so the telescope can._
-
 
 A clear night is the rarest thing an observatory owns. For too long, that night waited on a person in the building. Pomfret Astro Network, or PAN, was built so the telescope can keep working when no one is there to run it.
 

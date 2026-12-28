@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   DOCS_SECTIONS,
+  docsSectionHasSubsections,
   flattenDocsPages,
   getAdjacentDocsPages,
   getDocsPage,
@@ -34,11 +35,19 @@ describe('documentation catalog', () => {
     }
   })
 
+  it('shows overview as a single chapter link like network and scheduling', () => {
+    const overview = DOCS_SECTIONS.find((s) => s.id === 'overview')
+    assert.ok(overview)
+    assert.equal(overview.pages.length, 1)
+    assert.equal(overview.pages[0]?.title, overview.title)
+    assert.equal(docsSectionHasSubsections(overview), false)
+  })
+
   it('resolves pages and adjacent navigation', () => {
-    const page = getDocsPage('overview', 'what-is-pomfret-astro-network')
+    const page = getDocsPage('overview', 'overview')
     assert.ok(page)
-    assert.equal(page.href, '/dashboard/documentation/overview/what-is-pomfret-astro-network')
-    const { next } = getAdjacentDocsPages('overview', 'what-is-pomfret-astro-network')
+    assert.equal(page.href, '/dashboard/documentation/overview/overview')
+    const { next } = getAdjacentDocsPages('overview', 'overview')
     assert.ok(next)
     assert.equal(next.page.slug, 'member-system')
   })

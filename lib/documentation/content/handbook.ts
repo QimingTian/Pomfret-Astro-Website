@@ -13,13 +13,13 @@ export const HANDBOOK_SECTIONS: Array<{
     "description": "A clear night is the rarest thing an observatory owns. For too long, that night waited on a person in the building. Pomfret Astro Network, or PAN, was built so.",
     "pages": [
       {
-        "slug": "what-is-pomfret-astro-network",
-        "title": "What is Pomfret Astro Network",
-        "summary": "A clear night is the rarest thing an observatory owns. For too long, that night waited on a person in the building. Pomfret Astro Network, or PAN, was built so the telescope can.",
+        "slug": "overview",
+        "title": "Overview",
+        "summary": "A clear night is the rarest thing an observatory owns. For too long, that night waited on a person in the building. Pomfret Astro Network, or PAN, was built so the telescope can keep working when no one is there to run it.",
         "kind": "explanation",
         "status": "available",
         "keywords": [
-          "What",
+          "Overview",
           "Pomfret",
           "Astro",
           "Network"

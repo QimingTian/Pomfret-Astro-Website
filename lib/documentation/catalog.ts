@@ -36,7 +36,7 @@ export const DOCS_AUDIENCE_ENTRIES: DocsAudienceEntry[] = [
     id: 'learn',
     label: 'I want to learn about PAN',
     description: '',
-    href: `${DOCS_BASE_PATH}/overview/what-is-pomfret-astro-network`,
+    href: `${DOCS_BASE_PATH}/overview/overview`,
   },
   {
     id: 'use',
@@ -75,7 +75,7 @@ export function docsPageHref(sectionId: DocsSectionId, pageSlug: string): string
   return `${DOCS_BASE_PATH}/${sectionId}/${pageSlug}`
 }
 
-/** Chapters whose pages are subsections, including Overview's single section 1a. */
+/** Chapters with multiple pages, or a single page whose title differs from the chapter title. */
 export function docsSectionHasSubsections(section: DocsSection): boolean {
   return section.pages.length > 1 || section.pages[0]?.title !== section.title
 }

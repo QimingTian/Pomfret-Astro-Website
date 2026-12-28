@@ -147,7 +147,7 @@ export const HANDBOOK_SECTIONS: Array<{
           },
           {
             "type": "p",
-            "text": "Project Mode changes the shape of the work. The project stores the total plan and the frames still remaining. Each night, reconcile schedules sub-sessions for the frames that can still be taken. A mosaic does the same for each panel. When a sub-session finishes, the remaining counts fall, and the next night continues from what is left. A failed sub-session can hold the project for the rest of that night until an operator acts. Turning Project Mode on is in Section 4c. Editing a project is in Section 4d."
+            "text": "Project Mode changes the shape of the work. The project stores the total plan and the frames still remaining. Each night, reconcile schedules sub-sessions for the frames that can still be taken. A mosaic does the same for each panel. When a sub-session finishes, the remaining counts fall, and the next night continues from what is left. For Output Type Raw, each completed sub-session reduces the remaining count by the frames planned for that night. For Accepted Raw, the reduction uses the number of accepted lights reported after end-of-session grading on the observatory PC, which may be lower than the plan if some frames were rejected. Until that grading upload arrives, the scheduler does not treat the night as ready to replan more sub-sessions for the same work. A failed sub-session can hold the project for the rest of that night until an operator acts. Turning Project Mode on is in Section 4c. Editing a project is in Section 4d."
           },
           {
             "type": "p",
@@ -256,7 +256,7 @@ export const HANDBOOK_SECTIONS: Array<{
           },
           {
             "type": "p",
-            "text": "Dithering is available for deep-sky sessions, with On and Off. Output Type is Raw ZIP or None. Camera Temperature offers −10°C, 0°C, and No Cooling. When the ambient temperature is above 20°C, −10°C is unavailable. Estimated duration under the form includes the imaging time and the overhead for the session. For a deep-sky plan, that overhead covers the base setup allowance, cooling unless No Cooling is chosen, each filter after the first, and dithering on a single session. A variable-star estimate also includes the meridian allowance when the block that begins at nautical dusk would cross the meridian. For the full scheduling estimate, including the meridian flip on the placed window, see Chapter 3."
+            "text": "Dithering is available for deep-sky sessions, with On and Off. Output Type for deep-sky sessions is Raw, Accepted Raw, or None; variable-star and exoplanet sessions offer Raw or None only. Raw uploads every new light frame from the session as a ZIP archive, with no quality filter. Accepted Raw runs an end-of-session frame evaluation on the observatory PC and uploads only the lights that pass; rejected frames stay on the observatory computer and are not in the download. None skips product upload. Accepted Raw is available only for deep-sky sessions, including Project Mode and mosaic projects; the same choice applies to every sub-session in that project. What you receive and how project progress is counted are in Section 4g and Chapter 3. Camera Temperature offers −10°C, 0°C, and No Cooling. When the ambient temperature is above 20°C, −10°C is unavailable. Estimated duration under the form includes the imaging time and the overhead for the session. For a deep-sky plan, that overhead covers the base setup allowance, cooling unless No Cooling is chosen, each filter after the first, and dithering on a single session. A variable-star estimate also includes the meridian allowance when the block that begins at nautical dusk would cross the meridian. For the full scheduling estimate, including the meridian flip on the placed window, see Chapter 3."
           },
           {
             "type": "p",
@@ -271,7 +271,7 @@ export const HANDBOOK_SECTIONS: Array<{
       {
         "slug": "edit-session",
         "title": "Edit Session",
-        "summary": "A submitted session can still be changed while it is pending or scheduled. Open the session on Current Sessions and choose Edit session. Remote asks for the session password or an.",
+        "summary": "A submitted session can still be changed while it is pending or scheduled. The member who submitted the session, or an administrator, opens it on Current Sessions and chooses Edit session.",
         "kind": "explanation",
         "status": "available",
         "keywords": [
@@ -281,7 +281,7 @@ export const HANDBOOK_SECTIONS: Array<{
         "blocks": [
           {
             "type": "p",
-            "text": "A submitted session can still be changed while it is pending or scheduled. Open the session on Current Sessions and choose Edit session. Remote asks for the session password or an administrator password. The form then returns with the values you submitted, including the target, filters, cooling, and, for a deep-sky session, Project Mode. Revise those values and choose Finish Editing. After the observatory has started the run, the session can no longer be edited, and Remote refuses the edit."
+            "text": "A submitted session can still be changed while it is pending or scheduled. The member who submitted the session, or an administrator, opens it on Current Sessions and chooses Edit session. The form then returns with the values that were submitted, including the target, filters, cooling, and, for a deep-sky session, Project Mode. Revise those values and choose Finish Editing. After the observatory has started the run, the session can no longer be edited, and Remote refuses the edit."
           },
           {
             "type": "p",
@@ -328,7 +328,7 @@ export const HANDBOOK_SECTIONS: Array<{
       {
         "slug": "live-progress",
         "title": "Live Progress",
-        "summary": "When a session starts, Check progress on Current Sessions opens the live monitor. Remote asks for the session password or an administrator password, then opens the monitor.",
+        "summary": "When a session starts, the member who submitted it, or an administrator, can choose Check progress on Current Sessions. That opens the live monitor.",
         "kind": "explanation",
         "status": "available",
         "keywords": [
@@ -338,11 +338,15 @@ export const HANDBOOK_SECTIONS: Array<{
         "blocks": [
           {
             "type": "p",
-            "text": "When a session starts, Check progress on Current Sessions opens the live monitor. Remote asks for the session password or an administrator password, then opens the monitor. Session detail lists the session name, the session code, the submission time, the coordinates, the estimated duration, the output, the contact, the imaging plan, dithering, and the camera temperature target. The terminal shows the steps the observatory reports as NINA works. The session itself is submitted as described in Section 4c."
+            "text": "When a session starts, the member who submitted it, or an administrator, can choose Check progress on Current Sessions. That opens the live monitor. Session detail lists the session name, the session code, the submission time, the coordinates, the estimated duration, the output, the contact, the imaging plan, dithering, and the camera temperature target. The terminal shows the steps the observatory reports as NINA works. The session itself is submitted as described in Section 4c."
           },
           {
             "type": "p",
             "text": "The latest image appears when the observatory has uploaded a preview. Until the first frame arrives, that pane says “No image yet.” The telescope pane shows the current pointing, including the three-dimensional view of where the mount is aimed. Precipitation radar is on the monitor. The remaining sky pane shows the all-sky camera when the selected observatory provides that camera, and otherwise shows live weather for the site. The camera is described in Chapter 5. Weather is described in Section 4b. Back to Remote returns you to the queue."
+          },
+          {
+            "type": "p",
+            "text": "Live Progress does not label individual frames as accepted or rejected. That grading happens only after the session ends on the observatory computer. For a project with Accepted Raw, Check progress on the project lists frame totals as accepted counts once each sub-session’s grading has been uploaded, not while NINA is still exposing."
           },
           {
             "type": "p",
@@ -362,11 +366,11 @@ export const HANDBOOK_SECTIONS: Array<{
         "blocks": [
           {
             "type": "p",
-            "text": "When imaging finishes, the observatory packs the session files into a ZIP archive and uploads that archive to PAN’s cloud storage. Each observatory writes into its own storage, so the files from one site stay apart from the files of another. Site storage is part of the catalog described in Chapter 2. After the upload is available, the session on Current Sessions offers Download file. Remote asks for the session password or an administrator password. The confirmation is titled Download Session File. A project asks you to choose the finished sub-session, and the download action is Download Project Session."
+            "text": "When imaging finishes, the observatory uploads the session product to PAN’s cloud storage. For Output Type Raw, that product is a ZIP of the new light frames from the run. For Accepted Raw deep-sky sessions, the observatory grades lights after NINA ends, then uploads a ZIP containing only the accepted frames. Each observatory writes into its own storage, so the files from one site stay apart from the files of another. Site storage is part of the catalog described in Chapter 2. After the upload is available, the session on Current Sessions offers Download file to the member who submitted the session and to an administrator. A single session downloads at once. A project opens Select session to download, and you choose the finished sub-session."
           },
           {
             "type": "p",
-            "text": "The download is the archive of that session. If Download file is not yet offered, the upload is still in progress or the session produced no stored archive. A failed session may still offer a download when files were saved before the failure. A failed session is also covered in Section 4i."
+            "text": "The download is the archive of that session when a ZIP was stored. If Download file is not yet offered, the upload is still in progress or the session produced no stored archive. Accepted Raw may finish with no ZIP when every light was rejected; Remote then explains that no valid frames were accepted. If grading cannot complete on the observatory PC, the site may register a failed evaluation signal instead of a ZIP, and Remote asks you to contact the observatory. A failed session may still offer a download when files were saved before the failure. A failed session is also covered in Section 4i."
           },
           {
             "type": "p",
@@ -438,7 +442,10 @@ export const HANDBOOK_SECTIONS: Array<{
         "keywords": [
           "All",
           "Sky",
-          "Camera"
+          "Camera",
+          "ASC AI",
+          "rain",
+          "fisheye"
         ],
         "blocks": [
           {
@@ -447,11 +454,19 @@ export const HANDBOOK_SECTIONS: Array<{
           },
           {
             "type": "p",
-            "text": "The hardware is a ZWO ASI662MC with a fisheye lens, connected over USB to a Raspberry Pi at the observatory. The Pi runs the camera service. That service connects to the camera through the ASI SDK, serves a live stream, captures frames on the selected schedule, and reports status back to the website. Exposure and white balance can be adjusted automatically so that daytime, twilight, and night frames remain usable. The service also runs the sky assessment used by the site’s safety checks, including rain detection from the all-sky frame."
+            "text": "The hardware is a ZWO ASI662MC with a fisheye lens. The camera and its Raspberry Pi are housed together in one enclosure at the observatory. The Pi runs the camera service. That service connects to the camera through the ASI SDK, serves a live stream, captures frames on the selected schedule, and reports status back to the website. Exposure and white balance can be adjusted automatically so that daytime, twilight, and night frames remain usable."
           },
           {
             "type": "p",
-            "text": "The Pi captures, streams, and assesses the sky. The website shows the live view on the weather page, on the progress monitor, and on the administrator’s All Sky Camera Control panel. Those surfaces are in Section 4b, Section 4f, and Section 6k. The safety logic can consult the camera together with the forecast, wind, and storm observations when it decides whether the observatory is ready. That decision feeds Observatory Status, described in Section 6e, and the delivery checks in Chapter 3."
+            "text": "ASC AI is the sky model PAN developed for this camera, and it runs as part of the all-sky camera service. The model reads each frame and decides whether the sky is clear or cloudy, and whether rain is present. The Raspberry Pi runs that assessment and reports the result with the camera status. When the reading is usable, the sky is accepted only if ASC AI reports a clear sky and no rain. Wind and precipitation are still checked from the forecast. Rain found by ASC AI keeps the site from being ready. Between nautical dusk and nautical dawn, rain detected at a confidence of at least 99 percent can also engage Emergency STOP. Emergency STOP is described in Section 6b. A stop engaged for weather safety can be released after the conditions stay clear. If the assessment is unavailable, stale, or paused because the camera is running a capture sequence, the weather check uses the forecast instead, as described in Chapter 3."
+          },
+          {
+            "type": "p",
+            "text": "ASC AI was built through a long effort of labeling and evaluation on frames from this camera. Each training frame was marked for sky and for rain, and the work kept separate sets for training, validation, and the benchmark. The released model is ASC AI v2. It combines two image models. One reads the complete camera frame. The other reads a center crop of that frame. Their probabilities are combined before the decision, and the full-frame model carries three quarters of the weight. On the 269-frame benchmark recorded with that release, the combined decision was correct on 96.7 percent of the frames, and both the sky decision and the rain decision were correct on 97.8 percent of the frames. That benchmark was kept out of training and out of the choice of the blend."
+          },
+          {
+            "type": "p",
+            "text": "The Pi captures, streams, and assesses the sky. The website shows the live view on the weather page, on the progress monitor, and on the administrator’s All Sky Camera Control panel. Those surfaces are in Section 4b, Section 4f, and Section 6k. The safety logic can consult ASC AI together with the forecast, wind, and storm observations when it decides whether the observatory is ready. That decision feeds Observatory Status, described in Section 6e, and the delivery checks in Chapter 3."
           },
           {
             "type": "p",
@@ -781,11 +796,11 @@ export const HANDBOOK_SECTIONS: Array<{
           },
           {
             "type": "p",
-            "text": "Live imaging state is kept in the hosted Redis store, including the queue, projects, the session board, and the audit log. Accounts, memberships, and site policies live in Postgres, on Neon. Session archives and previews live in Cloudflare R2, under a prefix for each observatory. Member sign-in uses a session cookie. The observatory agent uses its own credential and signs in as the observatory. Download, progress, and edit of a submitted session also accept the session password or an administrator password. Those observer actions are in Section 4d, Section 4f, and Section 4g."
+            "text": "Live imaging state is kept in the hosted Redis store, including the queue, projects, the session board, and the audit log. Accounts, memberships, and site policies live in Postgres, on Neon. Session archives and previews live in Cloudflare R2, under a prefix for each observatory. Member sign-in uses a session cookie. The observatory agent uses its own credential and signs in as the observatory. Download, progress, edit, and delete of a submitted session are allowed for the member who submitted it and for an administrator of that site. Those observer actions are in Section 4d, Section 4f, and Section 4g."
           },
           {
             "type": "p",
-            "text": "On the observatory Windows computer, NINA owns the mount, camera, filter wheel, and related devices. The local agent polls the platform. When the delivery gates pass, the platform sends a signed job containing the parameters of the run. The finished NINA sequence is not sent from the platform. The observatory computer keeps the NINA templates and builds the sequence locally from those parameters. A job whose signature does not match is refused and is not loaded into NINA. The agent then loads the sequence it built and uploads the finished archive. While the sequence runs, NINA posts progress back to the platform. The templates cover classic deep-sky imaging, including the multi-filter form, variable-star imaging, exoplanet imaging, emergency stop, and the end of the night. The platform decides whether a job may be released. The local computer checks the signature and builds the sequence. It does not make a second weather or roof decision on a job that has already been released. People at the observatory can still operate the telescope locally, outside PAN. The NINA plugin reports mount pointing and the safety monitor back to the platform. Remote shows the safety monitor reading while it is fresh, and hides that row when the reading is missing or older than 15 seconds. The all-sky camera, where a site has one, runs separately on a Raspberry Pi. For details, see Chapter 5."
+            "text": "On the observatory Windows computer, NINA owns the mount, camera, filter wheel, and related devices. The local agent polls the platform. When the delivery gates pass, the platform sends a signed job containing the parameters of the run. The finished NINA sequence is not sent from the platform. The observatory computer keeps the NINA templates and builds the sequence locally from those parameters. A job whose signature does not match is refused and is not loaded into NINA. The agent then loads the sequence it built. After NINA exits, the agent post-processes the session: Raw and Accepted Raw paths zip and upload lights as described in Section 4g; Accepted Raw also runs the bundled frame-evaluation module, reports accepted counts per filter for project progress, and on startup installs any missing Python packages that module needs. While the sequence runs, NINA posts progress back to the platform. The templates cover classic deep-sky imaging, including the multi-filter form, variable-star imaging, exoplanet imaging, emergency stop, and the end of the night. The platform decides whether a job may be released. The local computer checks the signature and builds the sequence. It does not make a second weather or roof decision on a job that has already been released. People at the observatory can still operate the telescope locally, outside PAN. The NINA plugin reports mount pointing and the safety monitor back to the platform. Remote shows the safety monitor reading while it is fresh, and hides that row when the reading is missing or older than 15 seconds. The all-sky camera, where a site has one, runs separately on a Raspberry Pi. For details, see Chapter 5."
           },
           {
             "type": "p",

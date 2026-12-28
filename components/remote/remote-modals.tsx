@@ -3,7 +3,6 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import type { MosaicPanel } from '@/lib/mosaic/framing-rectangle'
 import { queueStatusLabel } from '@/lib/remote/queue-status'
-import { rememberSessionPassword } from '@/lib/remote/session-password-store'
 import { nightDisplayLabel } from '@/lib/remote/night-label'
 import { queueStatusBadgeClass } from '@/lib/remote/ui-status'
 import {
@@ -14,15 +13,12 @@ import {
 } from '@/lib/remote-saved-session'
 import {
   glassPillDangerSolid,
-  glassPillFullWidthSm,
   glassPillMd,
   glassPillMuted,
   glassPillXs,
 } from '@/lib/glass-ui'
 
 export type SessionProgressLine = { at: string; text: string }
-
-export type AuthModalAction = 'progress' | 'project_progress' | 'project_download' | 'download' | 'edit'
 
 export type RemoteModalQueueItem = {
   id: string
@@ -37,7 +33,7 @@ export type RemoteModalQueueItem = {
   filter?: string | null
   exposureSeconds?: number
   count?: number
-  outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode?: 'raw_zip' | 'accepted_raw' | 'none'
   ditherEnabled?: boolean
   cameraCoolingTempC?: -10 | 0 | null
   estimatedDurationSeconds?: number
@@ -93,36 +89,19 @@ export type RemoteModalsProps = {
   nightPickerProjectId: string | null
   nightPickerPurpose: 'progress' | 'download' | null
   queueItems: RemoteModalQueueItem[]
-  sessionOwnedByMe: (item: { userId?: string | null; email?: string | null }) => boolean
-  sessionPasswords: Record<string, string>
-  isAdmin: boolean
-  downloadSessionFile: (queueId: string, password: string) => Promise<string | null>
+  downloadSessionFile: (queueId: string) => Promise<string | null>
   setDeleteError: Dispatch<SetStateAction<string | null>>
   saveProjectProgress: (projectId: string, capturedByRow: number[]) => Promise<string | null>
   setNightPickerProjectId: Dispatch<SetStateAction<string | null>>
   setNightPickerPurpose: Dispatch<SetStateAction<'progress' | 'download' | null>>
-  setAuthModalSessionId: Dispatch<SetStateAction<string | null>>
-  setAuthModalAction: Dispatch<SetStateAction<AuthModalAction | null>>
-  setAuthError: Dispatch<SetStateAction<string | null>>
-  setSessionPasswords: Dispatch<SetStateAction<Record<string, string>>>
-  authModalSessionId: string | null
-  authModalAction: AuthModalAction | null
-  authPassword: string
-  setAuthPassword: Dispatch<SetStateAction<string>>
-  authError: string | null
-  authSubmitting: boolean
-  setAuthSubmitting: Dispatch<SetStateAction<boolean>>
-  beginEditSession: (item: RemoteModalQueueItem) => void
   showDeleteModal: boolean
   deleteTargetId: string | null
-  deletePassword: string
-  setDeletePassword: Dispatch<SetStateAction<string>>
   deleteError: string | null
   deleteSubmitting: boolean
   setDeleteSubmitting: Dispatch<SetStateAction<boolean>>
   setShowDeleteModal: Dispatch<SetStateAction<boolean>>
   setDeleteTargetId: Dispatch<SetStateAction<string | null>>
-  handleDeleteRequest: (id: string, password: string) => Promise<void>
+  handleDeleteRequest: (id: string) => Promise<void>
   showSaveRemoteSessionModal: boolean
   saveModalName: string
   setSaveModalName: Dispatch<SetStateAction<string>>
@@ -149,30 +128,13 @@ export function RemoteModals({
   nightPickerProjectId,
   nightPickerPurpose,
   queueItems,
-  sessionOwnedByMe,
-  sessionPasswords,
-  isAdmin,
   downloadSessionFile,
   setDeleteError,
   saveProjectProgress,
   setNightPickerProjectId,
   setNightPickerPurpose,
-  setAuthModalSessionId,
-  setAuthModalAction,
-  setAuthError,
-  setSessionPasswords,
-  authModalSessionId,
-  authModalAction,
-  authPassword,
-  setAuthPassword,
-  authError,
-  authSubmitting,
-  setAuthSubmitting,
-  beginEditSession,
   showDeleteModal,
   deleteTargetId,
-  deletePassword,
-  setDeletePassword,
   deleteError,
   deleteSubmitting,
   setDeleteSubmitting,
@@ -225,7 +187,6 @@ export function RemoteModals({
             </h2>
             {(() => {
               const projectItem = queueItems.find((x) => x.id === nightPickerProjectId)
-              const projectOwned = projectItem ? sessionOwnedByMe(projectItem) : false
               const pickerNights = (projectItem?.nights ?? []).filter(
                 (n) =>
                   (n.status === 'completed' || n.status === 'failed') && n.hasDownload === true
@@ -245,10 +206,7 @@ export function RemoteModals({
                         <button
                           type="button"
                           onClick={async () => {
-                            const projectId = nightPickerProjectId
-                            const password = projectId ? sessionPasswords[projectId] ?? '' : ''
-                            if (!password && !isAdmin && !projectOwned) return
-                            const err = await downloadSessionFile(night.id, password)
+                            const err = await downloadSessionFile(night.id)
                             if (err) setDeleteError(err)
                           }}
                           className={`shrink-0 ${glassPillXs}`}
@@ -293,7 +251,6 @@ export function RemoteModals({
           >
             {(() => {
               const projectItem = queueItems.find((x) => x.id === nightPickerProjectId)
-              const projectOwned = projectItem ? sessionOwnedByMe(projectItem) : false
               const projectFilterProgress = projectItem?.projectFilterProgress ?? []
               const showProjectProgress =
                 projectItem?.projectMode === true && projectFilterProgress.length > 0
@@ -331,25 +288,8 @@ export function RemoteModals({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const projectId = nightPickerProjectId
-                                  const password = projectId ? sessionPasswords[projectId] ?? '' : ''
                                   setNightPickerProjectId(null)
                                   setNightPickerPurpose(null)
-                                  if (!password && !isAdmin && !projectOwned) {
-                                    setAuthModalSessionId(projectId)
-                                    setAuthModalAction('project_progress')
-                                    setAuthError('Session password required.')
-                                    return
-                                  }
-                                  if (password) {
-                                    setSessionPasswords((prev) => ({
-                                      ...prev,
-                                      [night.id]: password,
-                                      ...(projectId ? { [projectId]: password } : {}),
-                                    }))
-                                    rememberSessionPassword(night.id, password)
-                                    if (projectId) rememberSessionPassword(projectId, password)
-                                  }
                                   onOpenProgress(night.id)
                                 }}
                                 className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-gray-600 px-3 py-2 text-left text-sm text-white hover:bg-[#151616]"
@@ -377,7 +317,9 @@ export function RemoteModals({
               const progressColumn = showProjectProgress ? (
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center border-t border-gray-800 px-4 pt-4 sm:border-l sm:border-t-0 sm:px-6 sm:pt-0">
                   <div className="flex min-h-0 w-full max-w-sm flex-1 flex-col">
-                    <h2 className="shrink-0 text-lg font-semibold text-white">Project progress</h2>
+                    <h2 className="shrink-0 text-lg font-semibold text-white">
+                      {projectItem?.outputMode === 'accepted_raw' ? 'Project progress (accepted)' : 'Project progress'}
+                    </h2>
                     <div className="mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto overflow-x-hidden pr-1">
                       {projectFilterProgress.map((filter, filterIndex) => {
                         const captured = editingProjectProgress
@@ -507,142 +449,6 @@ export function RemoteModals({
         </div>
       )}
 
-      {authModalSessionId && authModalAction && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <form
-            className="w-full max-w-md rounded-xl bg-[#09090a] border border-gray-700 p-6 space-y-4"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (!authModalSessionId || !authModalAction) return
-              const password = authPassword.trim()
-              if (!password) {
-                setAuthError('Session/Admin password is required.')
-                return
-              }
-              setAuthSubmitting(true)
-              setAuthError(null)
-              try {
-                setSessionPasswords((prev) => ({ ...prev, [authModalSessionId]: password }))
-                if (authModalAction === 'project_progress') {
-                  const res = await fetch(
-                    `/api/imaging/queue/${encodeURIComponent(authModalSessionId)}/progress`,
-                    { headers: { 'x-session-password': password } }
-                  )
-                  const data = await res.json().catch(() => ({}))
-                  if (!res.ok || data?.ok !== true) {
-                    setAuthError(typeof data.error === 'string' ? data.error : 'Invalid session password.')
-                    return
-                  }
-                  rememberSessionPassword(authModalSessionId, password)
-                  setNightPickerProjectId(authModalSessionId)
-                  setNightPickerPurpose('progress')
-                  setAuthModalSessionId(null)
-                  setAuthModalAction(null)
-                  setAuthPassword('')
-                  return
-                }
-                if (authModalAction === 'project_download') {
-                  const res = await fetch(
-                    `/api/imaging/queue/${encodeURIComponent(authModalSessionId)}/progress`,
-                    { headers: { 'x-session-password': password } }
-                  )
-                  const data = await res.json().catch(() => ({}))
-                  if (!res.ok || data?.ok !== true) {
-                    setAuthError(typeof data.error === 'string' ? data.error : 'Invalid session password.')
-                    return
-                  }
-                  setNightPickerProjectId(authModalSessionId)
-                  setNightPickerPurpose('download')
-                  setAuthModalSessionId(null)
-                  setAuthModalAction(null)
-                  setAuthPassword('')
-                  return
-                }
-                if (authModalAction === 'progress') {
-                  rememberSessionPassword(authModalSessionId, password)
-                  onOpenProgress(authModalSessionId)
-                  setAuthModalSessionId(null)
-                  setAuthModalAction(null)
-                  setAuthPassword('')
-                  return
-                }
-                if (authModalAction === 'edit') {
-                  const target = queueItems.find((x) => x.id === authModalSessionId)
-                  if (!target) {
-                    setAuthError('Session not found.')
-                    return
-                  }
-                  beginEditSession(target)
-                  setAuthModalSessionId(null)
-                  setAuthModalAction(null)
-                  setAuthPassword('')
-                  return
-                }
-                const err = await downloadSessionFile(authModalSessionId, password)
-                if (err) {
-                  setAuthError(err)
-                  return
-                }
-                setAuthModalSessionId(null)
-                setAuthModalAction(null)
-                setAuthPassword('')
-              } finally {
-                setAuthSubmitting(false)
-              }
-            }}
-          >
-            <h2 className="text-lg font-semibold text-white">
-              {authModalAction === 'project_progress'
-                ? 'Check Project Progress'
-                : authModalAction === 'project_download'
-                  ? 'Download Project Session'
-                  : authModalAction === 'progress'
-                    ? 'Check Session Progress'
-                    : authModalAction === 'edit'
-                      ? 'Edit Session'
-                      : 'Download Session File'}
-            </h2>
-            {authModalAction === 'edit' && (
-              <p className="text-sm text-gray-400">
-                Enter session password or admin password to edit this pending session.
-              </p>
-            )}
-            <label className="block space-y-1">
-              <span className="text-sm font-medium text-white">Session/Admin Password</span>
-              <input
-                type="password"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                className="w-full rounded-full border border-gray-300 dark:border-gray-600 bg-transparent dark:bg-transparent px-3 py-2 text-sm"
-              />
-            </label>
-            {authError && <p className="text-sm text-red-400">{authError}</p>}
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthModalSessionId(null)
-                  setAuthModalAction(null)
-                  setAuthPassword('')
-                  setAuthError(null)
-                }}
-                className={`${glassPillFullWidthSm} disabled:opacity-60`}
-                disabled={authSubmitting}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className={`${glassPillFullWidthSm} disabled:opacity-60`}
-                disabled={authSubmitting}
-              >
-                Continue
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <form
@@ -650,47 +456,19 @@ export function RemoteModals({
             onSubmit={async (e) => {
               e.preventDefault()
               if (!deleteTargetId) return
-              const pwd = deletePassword.trim()
-              const deleteTargetItem = queueItems.find((item) => item.id === deleteTargetId)
-              const deleteOwned = deleteTargetItem ? sessionOwnedByMe(deleteTargetItem) : false
-              if (!isAdmin && !deleteOwned && !pwd) {
-                setDeleteError('Password is required.')
-                return
-              }
               setDeleteSubmitting(true)
               setDeleteError(null)
               try {
-                await handleDeleteRequest(deleteTargetId, isAdmin || deleteOwned ? '' : pwd)
+                await handleDeleteRequest(deleteTargetId)
               } finally {
                 setDeleteSubmitting(false)
               }
             }}
           >
             <h2 className="text-lg font-semibold text-white">Delete Session</h2>
-            {(() => {
-              const deleteTargetItem = deleteTargetId
-                ? queueItems.find((item) => item.id === deleteTargetId)
-                : undefined
-              const deleteOwned = deleteTargetItem ? sessionOwnedByMe(deleteTargetItem) : false
-              if (isAdmin || deleteOwned) {
-                return (
-                  <p className="text-sm text-gray-300">
-                    Delete this session permanently? This cannot be undone.
-                  </p>
-                )
-              }
-              return (
-                <label className="block space-y-1">
-                  <span className="text-sm font-medium text-white">Password</span>
-                  <input
-                    type="password"
-                    value={deletePassword}
-                    onChange={(e) => setDeletePassword(e.target.value)}
-                    className="w-full rounded-full border border-gray-600 bg-transparent px-3 py-2 text-sm text-white placeholder:text-gray-500"
-                  />
-                </label>
-              )
-            })()}
+            <p className="text-sm text-gray-300">
+              Delete this session permanently? This cannot be undone.
+            </p>
             {deleteError && <p className="text-sm text-red-400">{deleteError}</p>}
             <div className="flex items-center justify-end gap-3">
               <button
@@ -698,7 +476,6 @@ export function RemoteModals({
                 onClick={() => {
                   setShowDeleteModal(false)
                   setDeleteTargetId(null)
-                  setDeletePassword('')
                   setDeleteError(null)
                 }}
                 className={`${glassPillMd} disabled:opacity-60`}
@@ -755,7 +532,6 @@ export function RemoteModals({
                     }
                     const form = captureRemoteSavedForm()
                     form.requestName = name
-                    form.sessionPassword = ''
                     const result = await saveMemberSavedSession({ name, form })
                     if (!result.ok) {
                       setSaveModalError(result.error)

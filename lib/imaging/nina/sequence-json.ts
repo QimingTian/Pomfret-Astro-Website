@@ -30,7 +30,7 @@ export interface NinaSequenceParams {
   exposureCount: number
   /** Echoed into JSON for NINA HTTP POST `queueId` (ignored by NINA if unused). */
   pomfretQueueId?: string
-  outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode?: 'raw_zip' | 'accepted_raw' | 'none'
   ditherEnabled?: boolean
   filterPlans?: Array<{
     filterName: string

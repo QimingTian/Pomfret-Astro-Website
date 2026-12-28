@@ -19,8 +19,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   return runWithRequestSite(request, async () => {
     const id = params.id
     if (!id) return withImagingCors({ ok: false as const, error: 'Missing id' }, 400)
-    const providedPassword = request.headers.get('x-session-password')?.trim() || null
-    const auth = await authorizeImagingSession(request, id, providedPassword)
+    const auth = await authorizeImagingSession(request, id)
     if (!auth.ok) return withImagingCors({ ok: false as const, error: auth.error }, auth.status)
     const project = await getProjectById(id)
     if (!project) return withImagingCors({ ok: false as const, error: 'Project not found' }, 404)
@@ -75,7 +74,7 @@ function projectFilterRemainingSummary(
   }))
 }
 
-/** Live lines for Remote "terminal" (no auth for now). */
+/** Live lines for the Remote progress monitor. */
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   return runWithRequestSite(request, async () => {
   const id = params.id
@@ -83,8 +82,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     return withImagingCors({ ok: false as const, error: 'Missing id' }, 400)
   }
 
-  const providedPassword = request.headers.get('x-session-password')?.trim() || null
-  const auth = await authorizeImagingSession(request, id, providedPassword)
+  const auth = await authorizeImagingSession(request, id)
   if (!auth.ok) {
     return withImagingCors({ ok: false as const, error: auth.error }, auth.status)
   }

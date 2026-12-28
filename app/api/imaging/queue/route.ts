@@ -53,6 +53,7 @@ import {
   getScheduleReservedIntervalsForActiveProject,
 } from '@/lib/imaging-project-altitude-hold'
 import { computeScheduleInsight } from '@/lib/imaging-queue-schedule-insight'
+import { normalizeQueueOutputMode } from '@/lib/imaging/output-mode'
 import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
 import { getObservatoryStatus, isObservatoryReady } from '@/lib/observatory-status-store'
 import { getTonightSchedulingWindow } from '@/lib/sunrise-window'
@@ -179,18 +180,7 @@ export async function POST(request: NextRequest) {
         : firstPlan
           ? firstPlan.count
           : '',
-    sessionPassword:
-      typeof b.sessionPassword === 'string'
-        ? b.sessionPassword
-        : b.sessionPassword == null
-          ? ''
-          : String(b.sessionPassword),
-    outputMode:
-      b.outputMode === 'stacked_master'
-        ? 'stacked_master'
-        : b.outputMode === 'none'
-          ? 'none'
-          : 'raw_zip',
+    outputMode: normalizeQueueOutputMode(b.outputMode, imagingSequenceTemplate(b.sessionType)),
     ditherEnabled: imagingSequenceTemplate(b.sessionType) === 'dso' && b.ditherEnabled === true,
     cameraCoolingTempC:
       b.cameraCoolingTempC === null
@@ -311,7 +301,6 @@ export async function POST(request: NextRequest) {
       firstName: result.firstName,
       lastName: result.lastName,
       email: result.email,
-      ...(result.sessionPasswordHash ? { sessionPasswordHash: result.sessionPasswordHash } : {}),
       ...(result.userId ? { userId: result.userId } : {}),
       ...(result.mosaicMode
         ? {

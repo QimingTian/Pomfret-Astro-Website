@@ -16,6 +16,10 @@ Usage:
        R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET,
        PDU_USER, PDU_PASSWORD (Digital Loggers PDU at 192.168.121.5).
   4) Run: python nina_agent.py
+
+  Accepted Raw frame evaluation: on startup the agent checks astropy / photutils / scipy /
+  numpy and runs pip install automatically when anything is missing (bundled pan_frame_eval
+  must sit next to this file).
 """
 
 from __future__ import annotations
@@ -186,8 +190,10 @@ UPLOAD_EXTENSIONS = {
 # Candidate keys used to map files to one observing session.
 SESSION_ID_KEYS = ("sessionId", "session_id", "sessionID")
 OUTPUT_MODE_RAW_ZIP = "raw_zip"
-OUTPUT_MODE_STACKED_MASTER = "stacked_master"
+OUTPUT_MODE_ACCEPTED_RAW = "accepted_raw"
 OUTPUT_MODE_NONE = "none"
+ZERO_VALID_FRAMES_FILENAME = "pomfret-zero-valid-frames.json"
+FRAME_EVALUATION_FAILED_FILENAME = "pomfret-frame-evaluation-failed.json"
 
 # -------- R2 upload config (optional, but recommended) --------
 # Install dependency on observatory PC once: pip install boto3
@@ -215,29 +221,6 @@ PREVIEW_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".fit", ".fits"}
 PREVIEW_UPLOAD_URL = _with_site("https://www.pomfretastro.org/api/imaging/preview")
 # Variable-star sessions: at most one live preview upload per interval (DSO unchanged).
 PREVIEW_VARIABLE_STAR_MIN_INTERVAL_SECONDS = 600
-
-# -------- Siril stacking config --------
-# Set to True to enable stacked master output when output mode is "stacked_master".
-SIRIL_ENABLED = True
-# Use siril-cli path on observatory PC.
-SIRIL_CLI_PATH = r"C:\Program Files\Siril\bin\siril-cli.exe"
-# Directory containing masters named like:
-#   Master_Dark.fit, Master_Bias.fit, Master_L_Flat.fit, Master_H_Flat.fit, ...
-SIRIL_CALIBRATION_DIR = r"C:\Users\Observatory\Documents\SirilCalibration"
-# Temporary working root used for per-session stacking jobs.
-SIRIL_WORK_ROOT = r"C:\Users\Observatory\Downloads\SirilWork"
-# Max time for one stack run.
-SIRIL_TIMEOUT_SECONDS = 60 * 60
-# Stacking defaults for light frames. Tuned for robust outlier rejection and level matching.
-# - Rejection: winsorized sigma clipping (low=4 high=3)
-# - Normalization: additive + scaling (recommended for light frames)
-# - Output normalization: map stacked output into normalized range for easier downstream preview/stretch.
-SIRIL_STACK_REJ = "winsorized 4 3"
-SIRIL_STACK_NORM = "addscale"
-SIRIL_STACK_OUTPUT_NORM = True
-# If True, still pass -bias during light calibration even when -dark is provided.
-# Most master-dark workflows already include the bias pedestal; keep this False to avoid double subtraction.
-SIRIL_LIGHT_INCLUDE_BIAS_WHEN_DARK = False
 
 # -------- Digital Loggers PDU (mount + camera power) --------
 # Credentials: Windows env PDU_USER, PDU_PASSWORD (never commit secrets).
@@ -786,42 +769,52 @@ def sequence_fingerprint(content: bytes) -> str:
     return f"sha256:{sha256_bytes(content)}"
 
 
-def extract_sequence_metadata(content: bytes) -> tuple[Optional[str], str, Optional[str]]:
+def extract_sequence_metadata(
+    content: bytes,
+) -> tuple[Optional[str], str, Optional[str], str]:
     """
-    Returns (session_id, output_mode, filter_name) from downloaded JSON metadata.
+    Returns (session_id, output_mode, filter_name, sequence_template) from downloaded JSON.
     output_mode defaults to raw_zip when missing or invalid.
     """
     try:
         payload = json.loads(content.decode("utf-8"))
     except Exception:
-        return None, OUTPUT_MODE_RAW_ZIP, None
+        return None, OUTPUT_MODE_RAW_ZIP, None, "dso"
 
     if not isinstance(payload, dict):
-        return None, OUTPUT_MODE_RAW_ZIP, None
+        return None, OUTPUT_MODE_RAW_ZIP, None, "dso"
 
     output_mode = OUTPUT_MODE_RAW_ZIP
     filter_name: Optional[str] = None
+    sequence_template = "dso"
     # Preferred: custom metadata injected by Pomfret API.
     pomfret = payload.get("PomfretAstro")
     if isinstance(pomfret, dict):
         mode = pomfret.get("OutputMode")
-        if mode == OUTPUT_MODE_STACKED_MASTER:
-            output_mode = OUTPUT_MODE_STACKED_MASTER
-        elif mode == OUTPUT_MODE_NONE:
+        if mode == OUTPUT_MODE_NONE:
             output_mode = OUTPUT_MODE_NONE
+        elif mode == OUTPUT_MODE_ACCEPTED_RAW:
+            output_mode = OUTPUT_MODE_ACCEPTED_RAW
+        elif mode == "stacked_master":
+            output_mode = OUTPUT_MODE_RAW_ZIP
+        raw_template = pomfret.get("SequenceTemplate")
+        if isinstance(raw_template, str) and raw_template.strip():
+            sequence_template = raw_template.strip()
         raw_filter = pomfret.get("FilterName")
         if isinstance(raw_filter, str) and raw_filter.strip():
             filter_name = raw_filter.strip()
         queue_id = pomfret.get("QueueId")
         if queue_id not in (None, ""):
-            return str(queue_id), output_mode, filter_name
+            if sequence_template != "dso" and output_mode == OUTPUT_MODE_ACCEPTED_RAW:
+                output_mode = OUTPUT_MODE_RAW_ZIP
+            return str(queue_id), output_mode, filter_name, sequence_template
 
     # Backward-compatible fallback keys.
     for key in SESSION_ID_KEYS:
         value = payload.get(key)
         if value not in (None, ""):
-            return str(value), output_mode, filter_name
-    return None, output_mode, filter_name
+            return str(value), output_mode, filter_name, sequence_template
+    return None, output_mode, filter_name, sequence_template
 
 
 _preview_last_upload_monotonic: Dict[str, float] = {}
@@ -1059,16 +1052,22 @@ def build_preview_from_fits(source: Path, preview_path: Path) -> Optional[Path]:
         return None
 
 
-def report_uploaded_files(session_id: str, files: list[dict]) -> None:
+def report_uploaded_files(
+    session_id: str,
+    files: list[dict],
+    accepted_frames_by_filter: list[dict] | None = None,
+) -> None:
     if not UPLOAD_REPORT_URL.strip():
         log("UPLOAD_REPORT_URL not set. Skipping upload report callback.")
         return
-    payload = {
+    payload: dict = {
         "queueId": session_id,
         "bucket": r2_bucket_name(),
         "prefix": r2_object_prefix(),
         "files": files,
     }
+    if accepted_frames_by_filter is not None:
+        payload["acceptedFramesByFilter"] = accepted_frames_by_filter
     post_json(UPLOAD_REPORT_URL, payload)
     log(f"Reported {len(files)} files to backend for queueId {session_id}.")
 
@@ -1151,194 +1150,186 @@ def make_zip_for_session(files: list[Path], run_id: str, jobs_dir: Path, output_
     return zip_path
 
 
-def _normalize_filter_name(value: Optional[str]) -> Optional[str]:
-    if not value:
-        return None
-    token = "".join(ch for ch in value.upper() if ch.isalnum())
-    return token or None
+def _session_light_fits(files: list[Path]) -> list[Path]:
+    return [
+        p
+        for p in files
+        if p.is_file() and p.suffix.lower() in {".fit", ".fits"} and not p.name.startswith("._")
+    ]
 
 
-def _pick_master_by_stem(calib_dir: Path, stem: str) -> Optional[Path]:
-    if not calib_dir.exists():
-        return None
-    candidates = [p for p in calib_dir.iterdir() if p.is_file() and p.stem.upper() == stem.upper()]
-    if not candidates:
-        return None
-    preferred_ext = {".fit": 0, ".fits": 1, ".xisf": 2}
-    candidates.sort(key=lambda p: preferred_ext.get(p.suffix.lower(), 99))
-    return candidates[0]
+# Match Technology/frame-evaluation/requirements.txt (photutils pulls scipy).
+FRAME_EVAL_PIP_SPECS: tuple[str, ...] = (
+    "numpy>=1.26",
+    "astropy>=6.0",
+    "scipy>=1.11",
+    "photutils>=1.12",
+)
+_frame_eval_install_lock = threading.Lock()
+_frame_eval_runtime_ready: Optional[bool] = None
 
 
-def _resolve_calibration_masters(session_filter: Optional[str]) -> tuple[Optional[Path], Optional[Path], Optional[Path]]:
-    calib_dir = Path(SIRIL_CALIBRATION_DIR)
-    bias = _pick_master_by_stem(calib_dir, "Master_Bias")
-    dark = _pick_master_by_stem(calib_dir, "Master_Dark")
-    flat: Optional[Path] = None
-    filter_token = _normalize_filter_name(session_filter)
-    if filter_token:
-        flat = _pick_master_by_stem(calib_dir, f"Master_{filter_token}_Flat")
-    if flat is None:
-        # Optional generic fallback for a shared flat file.
-        flat = _pick_master_by_stem(calib_dir, "Master_Flat")
-    return bias, dark, flat
-
-
-def _stage_calibration_master_in_lights(
-    lights_dir: Path, master: Optional[Path], label: str
-) -> tuple[Optional[Path], Optional[str]]:
-    """
-    Copy calibration master into lights_dir and return Siril token without extension.
-    Siril's calibrate options are more reliable with local basenames (e.g. Master_Bias).
-    """
-    if master is None:
-        return None, None
+def _frame_eval_import_probe() -> bool:
     try:
-        staged = lights_dir / master.name
-        if staged.resolve() != master.resolve():
-            shutil.copy2(master, staged)
-        return staged, staged.stem
-    except Exception as ex:
-        log(f"Could not stage {label} master '{master}': {ex}")
-        return None, None
+        import numpy  # noqa: F401
+        import astropy  # noqa: F401
+        import photutils  # noqa: F401
+        from pan_frame_eval.session_grader import grade_light_paths  # noqa: F401
+        return True
+    except ImportError:
+        return False
 
 
-def _siril_cli_path_str(path: Path) -> str:
-    """Siril accepts forward slashes on Windows."""
-    return path.resolve().as_posix()
+def _refresh_science_imports_after_pip() -> None:
+    """Reload module-level science imports used for FITS preview."""
+    global np, fits
+    try:
+        import numpy as _np
+
+        np = _np
+    except ImportError:
+        pass
+    try:
+        from astropy.io import fits as _fits
+
+        fits = _fits
+    except ImportError:
+        pass
 
 
-def _find_siril_stack_output_master(lights_dir: Path, work_dir: Path, run_id: str) -> Optional[Path]:
-    """Resolve stacked FITS: explicit -out name, then Siril default ``<sequence>_stacked.fit``."""
-    for name in (f"{run_id}_master.fit", f"{run_id}_master.fits"):
-        p = lights_dir / name
-        if p.is_file():
-            return p
-    for name in ("r_pp_light_stacked.fit", "r_pp_light_stacked.fits"):
-        p = lights_dir / name
-        if p.is_file():
-            return p
-    for root in (lights_dir, work_dir):
-        try:
-            for pat in ("*_stacked.fit", "*_stacked.fits"):
-                matches = [p for p in root.glob(pat) if p.is_file()]
-                if matches:
-                    matches.sort(key=lambda x: x.stat().st_mtime, reverse=True)
-                    return matches[0]
-        except OSError:
-            pass
-    return None
-
-
-def stack_master_with_siril(files: list[Path], run_id: str, jobs_dir: Path, session_filter: Optional[str]) -> Optional[Path]:
-    if not SIRIL_ENABLED:
-        log("Siril is disabled; cannot build stacked master.")
-        return None
-    siril_cli = Path(SIRIL_CLI_PATH)
-    if not siril_cli.exists():
-        log(f"Siril CLI not found: {siril_cli}")
-        return None
-    if not files:
-        return None
-
-    accepted = [p for p in files if p.suffix.lower() in {".fit", ".fits", ".xisf"}]
-    if not accepted:
-        log("No FIT/FITS/XISF files found for Siril stacking; skipping stack.")
-        return None
-
-    work_root = Path(SIRIL_WORK_ROOT)
-    work_dir = work_root / f"stack_{run_id}_{int(time.time())}"
-    lights_dir = work_dir / "lights"
-    work_dir.mkdir(parents=True, exist_ok=True)
-    lights_dir.mkdir(parents=True, exist_ok=True)
-
-    for src in accepted:
-        dst = lights_dir / src.name
-        if dst.exists():
-            dst = lights_dir / f"{src.stem}_{hashlib.md5(str(src).encode('utf-8')).hexdigest()[:8]}{src.suffix}"
-        shutil.copy2(src, dst)
-
-    script_lines = ["requires 1.4.0", f'cd "{lights_dir}"', "convert light", "calibrate light -prefix=pp_"]
-    bias_master, dark_master, flat_master = _resolve_calibration_masters(session_filter)
-    _bias_staged, bias_token = _stage_calibration_master_in_lights(lights_dir, bias_master, "bias")
-    _dark_staged, dark_token = _stage_calibration_master_in_lights(lights_dir, dark_master, "dark")
-    _flat_staged, flat_token = _stage_calibration_master_in_lights(lights_dir, flat_master, "flat")
-    if dark_token:
-        script_lines[-1] += f" -dark={dark_token}"
-    else:
-        log("No Master_Dark found; Siril calibration will skip dark.")
-    include_bias = bias_token is not None and (dark_token is None or SIRIL_LIGHT_INCLUDE_BIAS_WHEN_DARK)
-    if include_bias:
-        script_lines[-1] += f" -bias={bias_token}"
-    elif bias_token is None:
-        log("No Master_Bias found; Siril calibration will skip bias.")
-    else:
-        log("Skipping Master_Bias in light calibration because Master_Dark is present (avoid double subtraction).")
-    if flat_token:
-        script_lines[-1] += f" -flat={flat_token}"
-    else:
-        if session_filter:
-            log(f"No flat master found for filter '{session_filter}'; calibration will skip flat.")
-        else:
-            log("No session filter metadata present; calibration will skip flat.")
-    out_master = lights_dir / f"{run_id}_master.fit"
-    out_arg = _siril_cli_path_str(out_master)
-    rej = (SIRIL_STACK_REJ or "winsorized 4 3").strip()
-    norm = (SIRIL_STACK_NORM or "addscale").strip().lower()
-    if norm not in {"add", "mul", "addscale", "mulscale", "none"}:
-        log(f"Unknown SIRIL_STACK_NORM '{SIRIL_STACK_NORM}', falling back to addscale.")
-        norm = "addscale"
-    stack_cmd = f"stack r_pp_light rej {rej}"
-    if norm != "none":
-        stack_cmd += f" -norm={norm}"
-    if SIRIL_STACK_OUTPUT_NORM:
-        stack_cmd += " -output_norm"
-    stack_cmd += f" -out={out_arg}"
-    script_lines.extend(
-        [
-            "register pp_light",
-            # `stack seq rej` must include a rejection type (e.g. winsorized 4 3 / none).
-            stack_cmd,
-            "close",
-        ]
-    )
-
-    script_path = work_dir / "stack.ssf"
-    script_path.write_text("\n".join(script_lines) + "\n", encoding="utf-8")
-    log(f"Running Siril stacking script: {script_path}")
-    result = subprocess.run(
-        [str(siril_cli), "-s", str(script_path)],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=SIRIL_TIMEOUT_SECONDS,
-    )
+def _pip_install_frame_eval_deps() -> bool:
+    cmd = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        *FRAME_EVAL_PIP_SPECS,
+    ]
+    log(f"Installing Accepted Raw packages via pip: {', '.join(FRAME_EVAL_PIP_SPECS)}")
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=900,
+        )
+    except subprocess.TimeoutExpired:
+        log("pip install timed out after 900s.")
+        return False
     if result.returncode != 0:
-        log(f"Siril stack failed (code {result.returncode}).")
+        log(f"pip install failed (exit {result.returncode}).")
         if result.stdout:
-            log(f"Siril stdout:\n{result.stdout[-2000:]}")
+            log(f"pip stdout (tail):\n{result.stdout[-2500:]}")
         if result.stderr:
-            log(f"Siril stderr:\n{result.stderr[-2000:]}")
-        return None
+            log(f"pip stderr (tail):\n{result.stderr[-2500:]}")
+        return False
+    if result.stdout and result.stdout.strip():
+        log(f"pip stdout (tail):\n{result.stdout[-1500:]}")
+    _refresh_science_imports_after_pip()
+    return True
 
-    output_master = _find_siril_stack_output_master(lights_dir, work_dir, run_id)
-    if output_master is None:
-        log("Siril completed but master file was not produced.")
+
+def ensure_frame_eval_runtime_ready(*, allow_pip_install: bool = True) -> bool:
+    """Probe imports; optionally pip-install missing Accepted Raw stack once per process."""
+    global _frame_eval_runtime_ready
+    with _frame_eval_install_lock:
+        if _frame_eval_runtime_ready is True:
+            return True
+        if _frame_eval_import_probe():
+            _frame_eval_runtime_ready = True
+            return True
+        if not allow_pip_install:
+            return False
+        if not _pip_install_frame_eval_deps():
+            _frame_eval_runtime_ready = False
+            return False
+        ok = _frame_eval_import_probe()
+        _frame_eval_runtime_ready = ok
+        if not ok:
+            log(
+                "Frame evaluation imports still failing after pip install "
+                "(check network, Python environment, and observatory/pan_frame_eval/)."
+            )
+        return ok
+
+
+def _grade_accepted_lights(
+    light_paths: list[Path],
+) -> tuple[list[Path], list[Path], dict[str, int], bool]:
+    """Return (accepted_paths, rejected_paths, counts_by_filter, grading_ok)."""
+    if not light_paths:
+        return [], [], {}, True
+    if not ensure_frame_eval_runtime_ready():
+        return [], [], {}, False
+    try:
+        from pan_frame_eval.session_grader import grade_light_paths
+        from pan_frame_eval.session_grader import _parse_filter_exposure
+    except ImportError as ex:
+        log(f"Frame evaluation unavailable ({ex}); retrying pip bootstrap once.")
+        global _frame_eval_runtime_ready
+        _frame_eval_runtime_ready = None
+        if not ensure_frame_eval_runtime_ready():
+            return [], [], {}, False
         try:
-            names = sorted(p.name for p in lights_dir.iterdir() if p.is_file())
-            log(f"Siril lights_dir files ({len(names)}): {names[:40]}{'…' if len(names) > 40 else ''}")
-        except OSError as ex:
-            log(f"Could not list lights_dir: {ex}")
-        if result.stdout:
-            log(f"Siril stdout:\n{result.stdout[-4000:]}")
-        if result.stderr:
-            log(f"Siril stderr:\n{result.stderr[-4000:]}")
-        return None
-    if output_master.name != f"{run_id}_master.fit":
-        log(f"Using Siril stack output {output_master.name} (expected {run_id}_master.fit).")
-    final_master = jobs_dir / f"{run_id}_master.fit"
-    shutil.copy2(output_master, final_master)
-    log(f"Siril master created: {final_master}")
-    return final_master
+            from pan_frame_eval.session_grader import grade_light_paths
+            from pan_frame_eval.session_grader import _parse_filter_exposure
+        except ImportError as ex2:
+            log(f"Frame evaluation still unavailable ({ex2}).")
+            return [], [], {}, False
+
+    try:
+        verdicts = grade_light_paths(light_paths)
+    except Exception as ex:
+        log(f"Frame evaluation failed ({ex}); Accepted Raw will not upload a raw zip fallback.")
+        traceback.print_exc()
+        return [], [], {}, False
+
+    accepted: list[Path] = []
+    rejected: list[Path] = []
+    counts: dict[str, int] = {}
+    suspect_count = 0
+    for v in verdicts:
+        if v.rejected or v.suspect:
+            rejected.append(v.path)
+            if v.suspect and not v.rejected:
+                suspect_count += 1
+        else:
+            accepted.append(v.path)
+            flt, _ = _parse_filter_exposure(v.path)
+            counts[flt] = counts.get(flt, 0) + 1
+    log(
+        f"Frame evaluation: {len(accepted)} accepted, {len(rejected)} rejected/suspect "
+        f"({suspect_count} suspect) of {len(light_paths)} light frame(s)."
+    )
+    return accepted, rejected, counts, True
+
+
+def _accepted_frames_payload(counts: dict[str, int]) -> list[dict]:
+    return [{"filterName": name, "count": count} for name, count in sorted(counts.items())]
+
+
+def _write_zero_valid_frames_sentinel(jobs_dir: Path, run_id: str, rejected_count: int) -> Path:
+    payload = {
+        "kind": "pomfret-zero-valid-frames",
+        "runId": run_id,
+        "rejectedLightCount": rejected_count,
+    }
+    path = jobs_dir / ZERO_VALID_FRAMES_FILENAME
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _write_frame_evaluation_failed_sentinel(jobs_dir: Path, run_id: str, reason: str) -> Path:
+    payload = {
+        "kind": "pomfret-frame-evaluation-failed",
+        "runId": run_id,
+        "reason": reason[:500],
+    }
+    path = jobs_dir / FRAME_EVALUATION_FAILED_FILENAME
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return path
 
 
 def process_finished_session(job: dict) -> None:
@@ -1363,22 +1354,42 @@ def process_finished_session(job: dict) -> None:
             log("R2 upload disabled; skipping post-processing upload.")
             return
 
-        if output_mode == OUTPUT_MODE_STACKED_MASTER:
-            master = stack_master_with_siril(new_files, run_id, jobs_dir, session_filter)
-            if master:
-                temp_outputs.append(master)
-                uploaded_files = upload_files_to_r2([master], run_id, jobs_dir)
+        zip_sources = list(new_files)
+        accepted_frames_payload: list[dict] | None = None
+        if output_mode == OUTPUT_MODE_ACCEPTED_RAW:
+            lights = _session_light_fits(new_files)
+            accepted_lights, _rejected, accepted_counts, grading_ok = _grade_accepted_lights(lights)
+            accepted_frames_payload = _accepted_frames_payload(accepted_counts)
+            if not grading_ok:
+                reason = (
+                    "missing_dependencies"
+                    if not ensure_frame_eval_runtime_ready(allow_pip_install=False)
+                    else "grading_error"
+                )
+                sentinel = _write_frame_evaluation_failed_sentinel(jobs_dir, run_id, reason)
+                temp_outputs.append(sentinel)
+                uploaded_files = upload_files_to_r2([sentinel], run_id, jobs_dir)
+            elif not accepted_lights:
+                sentinel = _write_zero_valid_frames_sentinel(
+                    jobs_dir, run_id, rejected_count=len(lights)
+                )
+                temp_outputs.append(sentinel)
+                uploaded_files = upload_files_to_r2([sentinel], run_id, jobs_dir)
             else:
-                log("Falling back to raw zip upload because Siril stack was unavailable/failed.")
+                zip_sources = accepted_lights
 
         if not uploaded_files:
-            zip_path = make_zip_for_session(new_files, run_id, jobs_dir, output_root)
+            zip_path = make_zip_for_session(zip_sources, run_id, jobs_dir, output_root)
             if zip_path:
                 temp_outputs.append(zip_path)
                 uploaded_files = upload_files_to_r2([zip_path], run_id, jobs_dir)
 
         if session_id and uploaded_files:
-            report_uploaded_files(session_id, uploaded_files)
+            report_uploaded_files(
+                session_id,
+                uploaded_files,
+                accepted_frames_by_filter=accepted_frames_payload,
+            )
     finally:
         for p in temp_outputs:
             try:
@@ -1465,7 +1476,7 @@ def handle_sequence_launch(
     sequence_path.write_bytes(content)
     write_last_fingerprint(jobs_dir, sequence_fingerprint(content))
     is_estop = is_estop_sequence_content(content)
-    session_id, output_mode, session_filter = extract_sequence_metadata(content)
+    session_id, output_mode, session_filter, _sequence_template = extract_sequence_metadata(content)
     variable_star = is_variable_star_sequence(content)
     if variable_star and session_id:
         _preview_last_upload_monotonic.pop(session_id, None)
@@ -1638,14 +1649,14 @@ def run_loop() -> None:
                 if last_fingerprint and sequence_path.is_file():
                     log("Sequence unchanged since last download and NINA is not running; re-launching.")
                     content = sequence_path.read_bytes()
-                    session_id, output_mode, session_filter = extract_sequence_metadata(content)
+                    session_id, output_mode, session_filter, _sequence_template = extract_sequence_metadata(content)
                 else:
                     sleep_between_polls()
                     continue
             else:
                 log("New sequence job detected; building local NINA JSON and launching.")
                 content = materialize_poll_payload(content)
-                session_id, output_mode, session_filter = extract_sequence_metadata(content)
+                session_id, output_mode, session_filter, _sequence_template = extract_sequence_metadata(content)
                 sequence_path.write_bytes(content)
                 write_last_fingerprint(jobs_dir, current_fingerprint)
             launch_content: bytes = content
@@ -1671,6 +1682,13 @@ def run_loop() -> None:
 
 def main() -> None:
     validate_config()
+    log("Bootstrapping Accepted Raw frame-evaluation dependencies (if needed)…")
+    if ensure_frame_eval_runtime_ready():
+        log("Accepted Raw frame evaluation is ready.")
+    else:
+        log(
+            "Accepted Raw bootstrap did not complete; will retry on the next Accepted Raw session."
+        )
     run_loop()
 
 

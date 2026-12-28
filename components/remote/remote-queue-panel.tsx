@@ -16,7 +16,7 @@ export type RemoteQueuePanelItem = {
   projectMode?: boolean
   mosaicMode?: boolean
   adminApprovalPending?: boolean
-  outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode?: 'raw_zip' | 'accepted_raw' | 'none'
   hasDownload?: boolean
   nights?: Array<{ hasDownload?: boolean }>
 }

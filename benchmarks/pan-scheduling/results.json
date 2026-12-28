@@ -1,0 +1,1089 @@
+[
+  {
+    "name": "Clear night",
+    "nightHours": 9.48,
+    "effectiveOrder": [
+      "A",
+      "B",
+      "C"
+    ],
+    "results": [
+      {
+        "strategy": "PAN planner + effective order",
+        "exposureMin": 345,
+        "occupiedMin": 465,
+        "overheadMin": 120,
+        "sessions": 2,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789609200000,
+            "endMs": 1789626900000,
+            "frames": 47,
+            "exposureMin": 235
+          },
+          {
+            "id": "B",
+            "startMs": 1789626900000,
+            "endMs": 1789637100000,
+            "frames": 22,
+            "exposureMin": 110
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block FIFO",
+        "exposureMin": 235,
+        "occupiedMin": 455,
+        "overheadMin": 220,
+        "sessions": 4,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789608836521,
+            "endMs": 1789616036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789616036521,
+            "endMs": 1789623236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789623236521,
+            "endMs": 1789631336521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789631336521,
+            "endMs": 1789636136521,
+            "frames": 11,
+            "exposureMin": 55
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block earliest deadline",
+        "exposureMin": 235,
+        "occupiedMin": 455,
+        "overheadMin": 220,
+        "sessions": 4,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789608836521,
+            "endMs": 1789616036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789616036521,
+            "endMs": 1789623236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789623236521,
+            "endMs": 1789631336521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789631336521,
+            "endMs": 1789636136521,
+            "frames": 11,
+            "exposureMin": 55
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block dusk altitude",
+        "exposureMin": 235,
+        "occupiedMin": 455,
+        "overheadMin": 220,
+        "sessions": 4,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789608836521,
+            "endMs": 1789616036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789616036521,
+            "endMs": 1789623236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789623236521,
+            "endMs": 1789631336521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789631336521,
+            "endMs": 1789636136521,
+            "frames": 11,
+            "exposureMin": 55
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Cloud gap",
+    "nightHours": 9.48,
+    "effectiveOrder": [
+      "A",
+      "B"
+    ],
+    "results": [
+      {
+        "strategy": "PAN planner + effective order",
+        "exposureMin": 260,
+        "occupiedMin": 360,
+        "overheadMin": 100,
+        "sessions": 2,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789609200000,
+            "endMs": 1789614000000,
+            "frames": 11,
+            "exposureMin": 55
+          },
+          {
+            "id": "A",
+            "startMs": 1789620300000,
+            "endMs": 1789637100000,
+            "frames": 41,
+            "exposureMin": 205
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block FIFO",
+        "exposureMin": 180,
+        "occupiedMin": 375,
+        "overheadMin": 195,
+        "sessions": 3,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789608836521,
+            "endMs": 1789616036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789621136521,
+            "endMs": 1789629236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789629236521,
+            "endMs": 1789636436521,
+            "frames": 12,
+            "exposureMin": 60
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block earliest deadline",
+        "exposureMin": 180,
+        "occupiedMin": 375,
+        "overheadMin": 195,
+        "sessions": 3,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789608836521,
+            "endMs": 1789616036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789621136521,
+            "endMs": 1789629236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789629236521,
+            "endMs": 1789636436521,
+            "frames": 12,
+            "exposureMin": 60
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block dusk altitude",
+        "exposureMin": 180,
+        "occupiedMin": 375,
+        "overheadMin": 195,
+        "sessions": 3,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789608836521,
+            "endMs": 1789616036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789621136521,
+            "endMs": 1789629236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789629236521,
+            "endMs": 1789636436521,
+            "frames": 12,
+            "exposureMin": 60
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Rising target",
+    "nightHours": 9.48,
+    "effectiveOrder": [
+      "Late rise",
+      "Early window",
+      "Middle"
+    ],
+    "results": [
+      {
+        "strategy": "PAN planner + effective order",
+        "exposureMin": 350,
+        "occupiedMin": 500,
+        "overheadMin": 150,
+        "sessions": 2,
+        "completed": 2,
+        "onTime": 2,
+        "firstTarget": "Early window",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Early window",
+            "startMs": 1789603136521,
+            "endMs": 1789616636521,
+            "frames": 30,
+            "exposureMin": 150
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789616636521,
+            "endMs": 1789633136521,
+            "frames": 40,
+            "exposureMin": 200
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block FIFO",
+        "exposureMin": 270,
+        "occupiedMin": 565,
+        "overheadMin": 295,
+        "sessions": 5,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "Early window",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Early window",
+            "startMs": 1789603136521,
+            "endMs": 1789611236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Early window",
+            "startMs": 1789611236521,
+            "endMs": 1789618436521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789618436521,
+            "endMs": 1789625636521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789625636521,
+            "endMs": 1789633736521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789633736521,
+            "endMs": 1789637036521,
+            "frames": 6,
+            "exposureMin": 30
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block earliest deadline",
+        "exposureMin": 270,
+        "occupiedMin": 565,
+        "overheadMin": 295,
+        "sessions": 5,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "Early window",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Early window",
+            "startMs": 1789603136521,
+            "endMs": 1789611236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Early window",
+            "startMs": 1789611236521,
+            "endMs": 1789618436521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789618436521,
+            "endMs": 1789625636521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789625636521,
+            "endMs": 1789633736521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789633736521,
+            "endMs": 1789637036521,
+            "frames": 6,
+            "exposureMin": 30
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block dusk altitude",
+        "exposureMin": 270,
+        "occupiedMin": 565,
+        "overheadMin": 295,
+        "sessions": 5,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "Early window",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Early window",
+            "startMs": 1789603136521,
+            "endMs": 1789611236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Early window",
+            "startMs": 1789611236521,
+            "endMs": 1789618436521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789618436521,
+            "endMs": 1789625636521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789625636521,
+            "endMs": 1789633736521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Middle",
+            "startMs": 1789633736521,
+            "endMs": 1789637036521,
+            "frames": 6,
+            "exposureMin": 30
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Moon-sensitive filters",
+    "nightHours": 12.43,
+    "effectiveOrder": [
+      "OIII",
+      "Ha",
+      "RGB"
+    ],
+    "results": [
+      {
+        "strategy": "PAN planner + effective order",
+        "exposureMin": 530,
+        "occupiedMin": 715,
+        "overheadMin": 185,
+        "sessions": 4,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "RGB",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "RGB",
+            "startMs": 1796077470928,
+            "endMs": 1796082270928,
+            "frames": 11,
+            "exposureMin": 55
+          },
+          {
+            "id": "Ha",
+            "startMs": 1796082900000,
+            "endMs": 1796104500000,
+            "frames": 57,
+            "exposureMin": 285
+          },
+          {
+            "id": "RGB",
+            "startMs": 1796104500000,
+            "endMs": 1796109300000,
+            "frames": 11,
+            "exposureMin": 55
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796110500000,
+            "endMs": 1796122200000,
+            "frames": 27,
+            "exposureMin": 135
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block FIFO",
+        "exposureMin": 400,
+        "occupiedMin": 730,
+        "overheadMin": 330,
+        "sessions": 7,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "RGB",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "RGB",
+            "startMs": 1796077470928,
+            "endMs": 1796082270928,
+            "frames": 11,
+            "exposureMin": 55
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796082870928,
+            "endMs": 1796090070928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796090070928,
+            "endMs": 1796097270928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796097270928,
+            "endMs": 1796102070928,
+            "frames": 11,
+            "exposureMin": 55
+          },
+          {
+            "id": "Ha",
+            "startMs": 1796102070928,
+            "endMs": 1796110170928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796110470928,
+            "endMs": 1796117670928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796117670928,
+            "endMs": 1796122170928,
+            "frames": 10,
+            "exposureMin": 50
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block earliest deadline",
+        "exposureMin": 400,
+        "occupiedMin": 730,
+        "overheadMin": 330,
+        "sessions": 7,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "RGB",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "RGB",
+            "startMs": 1796077470928,
+            "endMs": 1796082270928,
+            "frames": 11,
+            "exposureMin": 55
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796082870928,
+            "endMs": 1796090070928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796090070928,
+            "endMs": 1796097270928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796097270928,
+            "endMs": 1796102070928,
+            "frames": 11,
+            "exposureMin": 55
+          },
+          {
+            "id": "Ha",
+            "startMs": 1796102070928,
+            "endMs": 1796110170928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796110470928,
+            "endMs": 1796117670928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796117670928,
+            "endMs": 1796122170928,
+            "frames": 10,
+            "exposureMin": 50
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block dusk altitude",
+        "exposureMin": 360,
+        "occupiedMin": 740,
+        "overheadMin": 380,
+        "sessions": 7,
+        "completed": 1,
+        "onTime": 1,
+        "firstTarget": "RGB",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "RGB",
+            "startMs": 1796077470928,
+            "endMs": 1796084670928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "RGB",
+            "startMs": 1796084670928,
+            "endMs": 1796091870928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "RGB",
+            "startMs": 1796091870928,
+            "endMs": 1796099970928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796099970928,
+            "endMs": 1796102070928,
+            "frames": 2,
+            "exposureMin": 10
+          },
+          {
+            "id": "Ha",
+            "startMs": 1796102070928,
+            "endMs": 1796110170928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796110470928,
+            "endMs": 1796117670928,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "OIII",
+            "startMs": 1796117670928,
+            "endMs": 1796122170928,
+            "frames": 10,
+            "exposureMin": 50
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Move priority",
+    "nightHours": 9.48,
+    "effectiveOrder": [
+      "Urgent",
+      "Long project",
+      "Third"
+    ],
+    "results": [
+      {
+        "strategy": "PAN planner + effective order",
+        "exposureMin": 415,
+        "occupiedMin": 565,
+        "overheadMin": 150,
+        "sessions": 2,
+        "completed": 1,
+        "onTime": 1,
+        "firstTarget": "Urgent",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Urgent",
+            "startMs": 1789603136521,
+            "endMs": 1789613036521,
+            "frames": 18,
+            "exposureMin": 90
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789613036521,
+            "endMs": 1789637036521,
+            "frames": 65,
+            "exposureMin": 325
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block FIFO",
+        "exposureMin": 270,
+        "occupiedMin": 565,
+        "overheadMin": 295,
+        "sessions": 5,
+        "completed": 1,
+        "onTime": 0,
+        "firstTarget": "Urgent",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Urgent",
+            "startMs": 1789603136521,
+            "endMs": 1789611236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Urgent",
+            "startMs": 1789611236521,
+            "endMs": 1789614536521,
+            "frames": 6,
+            "exposureMin": 30
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789614536521,
+            "endMs": 1789621736521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789621736521,
+            "endMs": 1789628936521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789628936521,
+            "endMs": 1789637036521,
+            "frames": 12,
+            "exposureMin": 60
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block earliest deadline",
+        "exposureMin": 270,
+        "occupiedMin": 565,
+        "overheadMin": 295,
+        "sessions": 5,
+        "completed": 1,
+        "onTime": 0,
+        "firstTarget": "Urgent",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Urgent",
+            "startMs": 1789603136521,
+            "endMs": 1789611236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Urgent",
+            "startMs": 1789611236521,
+            "endMs": 1789614536521,
+            "frames": 6,
+            "exposureMin": 30
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789614536521,
+            "endMs": 1789621736521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789621736521,
+            "endMs": 1789628936521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789628936521,
+            "endMs": 1789637036521,
+            "frames": 12,
+            "exposureMin": 60
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block dusk altitude",
+        "exposureMin": 270,
+        "occupiedMin": 565,
+        "overheadMin": 295,
+        "sessions": 5,
+        "completed": 1,
+        "onTime": 0,
+        "firstTarget": "Urgent",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Urgent",
+            "startMs": 1789603136521,
+            "endMs": 1789611236521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Urgent",
+            "startMs": 1789611236521,
+            "endMs": 1789614536521,
+            "frames": 6,
+            "exposureMin": 30
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789614536521,
+            "endMs": 1789621736521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789621736521,
+            "endMs": 1789628936521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789628936521,
+            "endMs": 1789637036521,
+            "frames": 12,
+            "exposureMin": 60
+          }
+        ]
+      },
+      {
+        "strategy": "PAN planner before Move",
+        "exposureMin": 415,
+        "occupiedMin": 565,
+        "overheadMin": 150,
+        "sessions": 2,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "Urgent",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "Urgent",
+            "startMs": 1789603136521,
+            "endMs": 1789612436521,
+            "frames": 16,
+            "exposureMin": 80
+          },
+          {
+            "id": "Long project",
+            "startMs": 1789612500000,
+            "endMs": 1789637100000,
+            "frames": 67,
+            "exposureMin": 335
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Closed window",
+    "nightHours": 9.48,
+    "effectiveOrder": [
+      "A",
+      "B",
+      "C"
+    ],
+    "results": [
+      {
+        "strategy": "PAN planner + effective order",
+        "exposureMin": 280,
+        "occupiedMin": 355,
+        "overheadMin": 75,
+        "sessions": 1,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789615736521,
+            "endMs": 1789637036521,
+            "frames": 56,
+            "exposureMin": 280
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block FIFO",
+        "exposureMin": 175,
+        "occupiedMin": 335,
+        "overheadMin": 160,
+        "sessions": 3,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789615736521,
+            "endMs": 1789622936521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789622936521,
+            "endMs": 1789631036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789631036521,
+            "endMs": 1789635836521,
+            "frames": 11,
+            "exposureMin": 55
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block earliest deadline",
+        "exposureMin": 175,
+        "occupiedMin": 335,
+        "overheadMin": 160,
+        "sessions": 3,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789615736521,
+            "endMs": 1789622936521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789622936521,
+            "endMs": 1789631036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789631036521,
+            "endMs": 1789635836521,
+            "frames": 11,
+            "exposureMin": 55
+          }
+        ]
+      },
+      {
+        "strategy": "Fixed-block dusk altitude",
+        "exposureMin": 175,
+        "occupiedMin": 335,
+        "overheadMin": 160,
+        "sessions": 3,
+        "completed": 0,
+        "onTime": 0,
+        "firstTarget": "A",
+        "overlap": 0,
+        "gateFailures": 0,
+        "blocks": [
+          {
+            "id": "A",
+            "startMs": 1789615736521,
+            "endMs": 1789622936521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789622936521,
+            "endMs": 1789631036521,
+            "frames": 12,
+            "exposureMin": 60
+          },
+          {
+            "id": "A",
+            "startMs": 1789631036521,
+            "endMs": 1789635836521,
+            "frames": 11,
+            "exposureMin": 55
+          }
+        ]
+      }
+    ]
+  }
+]

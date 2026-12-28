@@ -1,12 +1,10 @@
 import type { NextRequest } from 'next/server'
-import { checkSessionPasswordRateLimit } from '@/lib/auth-rate-limit'
 import { getCurrentUser } from '@/lib/member-auth'
 import { canAdministerImagingSite } from '@/lib/imaging/core/admin-auth'
 import { normalizeMemberEmail } from '@/lib/member-store'
 import { getProjectById, getProjectByNightSubId } from '@/lib/imaging-project-store'
 import { getBoardEntry } from '@/lib/imaging-session-board'
 import { getRequestById, type ImagingRequest } from '@/lib/imaging-queue-store'
-import { verifySessionPasswordHash } from '@/lib/session-password'
 import { DEFAULT_OBSERVATORY_SITE_ID } from '@/lib/observatory-sites'
 
 export type ImagingSessionRefs = {
@@ -15,7 +13,6 @@ export type ImagingSessionRefs = {
   project: Awaited<ReturnType<typeof getProjectById>>
   nightMatch: Awaited<ReturnType<typeof getProjectByNightSubId>>
   userId: string | null | undefined
-  sessionPasswordHash: string | null | undefined
 }
 
 export async function resolveImagingSessionRefs(sessionId: string): Promise<ImagingSessionRefs | null> {
@@ -32,14 +29,7 @@ export async function resolveImagingSessionRefs(sessionId: string): Promise<Imag
     nightMatch?.project.userId ??
     undefined
 
-  const sessionPasswordHash =
-    req?.sessionPasswordHash ??
-    board?.sessionPasswordHash ??
-    project?.sessionPasswordHash ??
-    nightMatch?.project.sessionPasswordHash ??
-    null
-
-  return { req: req ?? null, board, project, nightMatch, userId, sessionPasswordHash }
+  return { req: req ?? null, board, project, nightMatch, userId }
 }
 
 /** Queue row, board row, project root, or project sub-session night id. */
@@ -61,14 +51,9 @@ export async function resolveImagingSessionContext(sessionId: string): Promise<{
   }
 }
 
-function isLegacySessionPasswordAccess(hash: string | null | undefined): boolean {
-  return typeof hash === 'string' && hash.length > 0
-}
-
 export async function authorizeImagingSession(
   request: NextRequest,
-  sessionId: string,
-  providedPassword: string | null
+  sessionId: string
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   const refs = await resolveImagingSessionRefs(sessionId)
   if (!refs) {
@@ -99,22 +84,5 @@ export async function authorizeImagingSession(
     }
   }
 
-  if (!isLegacySessionPasswordAccess(refs.sessionPasswordHash)) {
-    return { ok: false, status: 401, error: 'Authentication required.' }
-  }
-
-  if (!providedPassword || providedPassword.trim() === '') {
-    return { ok: false, status: 401, error: 'Session password required' }
-  }
-
-  const allowed = await checkSessionPasswordRateLimit(request, sessionId)
-  if (!allowed) {
-    return { ok: false, status: 429, error: 'Too many password attempts. Try again later.' }
-  }
-
-  const isValid = await verifySessionPasswordHash(providedPassword, refs.sessionPasswordHash!)
-  if (!isValid) {
-    return { ok: false, status: 403, error: 'Invalid session password' }
-  }
-  return { ok: true }
+  return { ok: false, status: 401, error: 'Authentication required.' }
 }

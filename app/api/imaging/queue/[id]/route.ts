@@ -12,6 +12,7 @@ import {
   imagingUnauthorized,
   withImagingCors,
 } from '@/lib/imaging-queue-auth'
+import { normalizeQueueOutputMode } from '@/lib/imaging/output-mode'
 import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
 import { boardRemove, getBoardEntry } from '@/lib/imaging-session-board'
 import { removePreviewImage } from '@/lib/imaging-preview-store'
@@ -95,8 +96,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
   return runWithRequestSite(request, async () => {
   const id = params.id
   if (!id) return withImagingCors({ ok: false as const, error: 'Missing id' }, 400)
-  const credential = request.headers.get('x-edit-credential')?.trim() || null
-  const auth = await authorizeImagingSession(request, id, credential)
+  const auth = await authorizeImagingSession(request, id)
   if (!auth.ok) {
     return withImagingCors({ ok: false as const, error: auth.error }, auth.status)
   }
@@ -148,13 +148,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     exposureSeconds:
       b.exposureSeconds != null ? (b.exposureSeconds as CreateImagingInput['exposureSeconds']) : firstPlan ? firstPlan.exposureSeconds : '',
     count: b.count != null ? (b.count as CreateImagingInput['count']) : firstPlan ? firstPlan.count : '',
-    sessionPassword: typeof b.sessionPassword === 'string' ? b.sessionPassword : '',
-    outputMode:
-      b.outputMode === 'stacked_master'
-        ? 'stacked_master'
-        : b.outputMode === 'none'
-          ? 'none'
-          : 'raw_zip',
+    outputMode: normalizeQueueOutputMode(b.outputMode, imagingSequenceTemplate(b.sessionType)),
     ditherEnabled: typeof b.ditherEnabled === 'boolean' ? b.ditherEnabled : undefined,
     cameraCoolingTempC:
       b.cameraCoolingTempC === null
@@ -269,7 +263,6 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       firstName: updated.firstName ?? null,
       lastName: updated.lastName ?? null,
       email: updated.email ?? null,
-      ...(updated.sessionPasswordHash ? { sessionPasswordHash: updated.sessionPasswordHash } : {}),
       ...(updated.mosaicMode
         ? {
             mosaicMode: true,
@@ -329,8 +322,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     return withImagingCors({ ok: false as const, error: 'Not found' }, 404)
   }
 
-  const credential = request.headers.get('x-delete-credential')?.trim() || null
-  const auth = await authorizeImagingSession(request, id, credential)
+  const auth = await authorizeImagingSession(request, id)
   if (!auth.ok) {
     return withImagingCors({ ok: false as const, error: auth.error }, auth.status)
   }

@@ -351,7 +351,6 @@ async function deliverForceRunProjectSub(
       ...(typeof project.cameraCoolingTempC === 'number' && Number.isFinite(project.cameraCoolingTempC)
         ? { cameraCoolingTempC: project.cameraCoolingTempC }
         : {}),
-      sessionPasswordHash: project.sessionPasswordHash,
       userId: project.userId,
       projectMode: true,
     })
@@ -453,7 +452,6 @@ async function deliverForceRunQueueRow(row: ImagingRequest): Promise<NextRespons
       ? { cameraCoolingTempC: consumed.cameraCoolingTempC }
       : {}),
     plannedStartIso: consumed.plannedStartIso ?? null,
-    sessionPasswordHash: consumed.sessionPasswordHash,
     userId: consumed.userId,
     projectMode: consumed.projectMode,
     sequenceTemplate: imagingSequenceTemplate(consumed.sequenceTemplate),

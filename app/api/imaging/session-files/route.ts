@@ -2,6 +2,16 @@ import { NextRequest } from 'next/server'
 import { runWithRequestSite } from '@/lib/imaging/run-with-request-site'
 
 import { imagingCorsOptions, imagingQueueAuthorized, withImagingCors } from '@/lib/imaging-queue-auth'
+import {
+  FRAME_EVALUATION_FAILED_FILE_NAME,
+  ZERO_VALID_FRAMES_FILE_NAME,
+} from '@/lib/imaging/output-mode'
+import { runProjectSubSessionCompletionSideEffects } from '@/lib/imaging/project/complete-sub-session-side-effects'
+import {
+  getProjectByNightSubId,
+  markNightCompleted,
+  type ProjectNightFrameShot,
+} from '@/lib/imaging/project/store'
 import { upsertR2ObjectKey, upsertR2PreviewObjectKey } from '@/lib/r2-session-download'
 
 export const runtime = 'nodejs'
@@ -33,6 +43,13 @@ function pickBestObjectKey(queueId: string, files: UploadedFileRow[]): string | 
 
   if (normalized.length === 0) return null
 
+  for (const name of [ZERO_VALID_FRAMES_FILE_NAME, FRAME_EVALUATION_FAILED_FILE_NAME]) {
+    const signal = normalized.find(
+      (f) => f.fileName === name || f.objectKey.endsWith(`/${name}`)
+    )
+    if (signal) return signal.objectKey
+  }
+
   const queueLower = queueId.toLowerCase()
   const exactName = normalized.find((f) => f.fileName.toLowerCase() === queueLower)
   if (exactName) return exactName.objectKey
@@ -51,6 +68,43 @@ function pickBestObjectKey(queueId: string, files: UploadedFileRow[]): string | 
   if (zip) return zip.objectKey
 
   return normalized.sort((a, b) => b.sizeBytes - a.sizeBytes)[0].objectKey
+}
+
+function parseAcceptedFramesByFilter(value: unknown): ProjectNightFrameShot[] | null {
+  if (!Array.isArray(value)) return null
+  const rows: ProjectNightFrameShot[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const rec = item as Record<string, unknown>
+    const filterName = typeof rec.filterName === 'string' ? rec.filterName.trim() : ''
+    if (!filterName) continue
+    const countRaw = rec.count
+    const count =
+      typeof countRaw === 'number' && Number.isFinite(countRaw)
+        ? Math.max(0, Math.round(countRaw))
+        : typeof countRaw === 'string'
+          ? Math.max(0, Math.round(Number(countRaw)) || 0)
+          : 0
+    rows.push({ filterName, count })
+  }
+  return rows
+}
+
+async function accountAcceptedRawProjectSubSession(
+  queueId: string,
+  acceptedFramesByFilter: ProjectNightFrameShot[]
+): Promise<void> {
+  const match = await getProjectByNightSubId(queueId)
+  if (!match || match.project.outputMode !== 'accepted_raw') return
+  if (match.night.framesAccountedAt) return
+  const result = await markNightCompleted(match.project.id, queueId, {
+    framesShotByFilter: acceptedFramesByFilter,
+  })
+  if (!result || result.frameAccountingDeferred) return
+  const night = result.project.nights.find((n) => n.id === queueId) ?? match.night
+  await runProjectSubSessionCompletionSideEffects(result.project, night, result.projectCompleted, {
+    auditMessage: `Project sub-session ${queueId} frames accounted (Accepted Raw grading).`,
+  })
 }
 
 export async function POST(request: NextRequest) {
@@ -91,6 +145,10 @@ export async function POST(request: NextRequest) {
     return withImagingCors({ ok: false as const, error: 'No valid objectKey found in files' }, 400)
   }
 
+  const acceptedFramesByFilter = parseAcceptedFramesByFilter(
+    (body as Record<string, unknown>).acceptedFramesByFilter
+  )
+
   try {
     await upsertR2ObjectKey(queueId, chosen)
     if (previewObjectKey) {
@@ -99,6 +157,11 @@ export async function POST(request: NextRequest) {
   } catch {
     return withImagingCors({ ok: false as const, error: 'Invalid object key for session' }, 400)
   }
+
+  if (acceptedFramesByFilter != null) {
+    await accountAcceptedRawProjectSubSession(queueId, acceptedFramesByFilter)
+  }
+
   return withImagingCors({
     ok: true as const,
     queueId,

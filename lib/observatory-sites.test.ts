@@ -114,7 +114,6 @@ test('Cygnus queue rows are invisible to Pomfret consume', async () => {
       count: 1,
       userId: 'test-user-cygnus',
       email: 'cygnus@example.com',
-      sessionPassword: 'test-pass',
       firstName: 'Cyg',
       lastName: 'Test',
     })

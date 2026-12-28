@@ -26,6 +26,7 @@ import {
   remainingFramesTotal,
   replaceScheduledSubsForNightKey,
   projectMustYieldToEarlierFifo,
+  projectHasUnaccountedAcceptedRawSubSession,
   tonightDurationSecondsFromPlans,
   patchProject,
   type FilterPlanRow,
@@ -1558,6 +1559,7 @@ function shouldRefreshTonightSubs(project: ImagingProject, nightKey: string): bo
   if (tonight.length === 0) return true
   if (tonight.some((n) => isAdminForceRunActive(n))) return false
   if (tonight.some((n) => n.status === 'on_hold')) return false
+  if (projectHasUnaccountedAcceptedRawSubSession(project, nightKey)) return false
   // Re-plan or clear `scheduled` subs when weather changes. in_progress/completed are kept by replaceScheduledSubsForNightKey.
   if (
     tonight.some(

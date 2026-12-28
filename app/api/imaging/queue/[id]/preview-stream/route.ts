@@ -18,8 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     return new Response(JSON.stringify({ ok: false, error: 'Missing id' }), { status: 400 })
   }
 
-  const providedPassword = request.headers.get('x-session-password')?.trim() || null
-  const auth = await authorizeImagingSession(request, id, providedPassword)
+  const auth = await authorizeImagingSession(request, id)
   if (!auth.ok) {
     return new Response(JSON.stringify({ ok: false, error: auth.error }), { status: auth.status })
   }

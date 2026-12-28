@@ -1,9 +1,8 @@
 import { appendAuditLog } from '@/lib/imaging-audit-log'
 import { sendSessionFailedEmail } from '@/lib/imaging-completion-email'
+import { runProjectSubSessionCompletionSideEffects } from '@/lib/imaging/project/complete-sub-session-side-effects'
 import {
-  notifyProjectNightCompletionEmail,
   notifyProjectNightFailedEmail,
-  projectFilterProgressEmailLines,
   projectNightMailContext,
 } from '@/lib/imaging-project-night-email'
 import { publishProgress } from '@/lib/imaging-progress-live'
@@ -200,29 +199,28 @@ export async function adminMarkSessionComplete(sessionId: string): Promise<{ ok:
   if (nightSub) {
     const match = await getProjectByNightSubId(sessionId)
     if (!match) return { error: 'Sub-session not found' }
-    const result = await markNightCompleted(match.project.id, sessionId)
-    if (!result) return { error: 'Could not mark sub-session completed' }
-    publishProgress(sessionId, { type: 'status', queueStatus: 'completed' })
-    void appendAuditLog({
-      kind: 'queue.status',
-      message: `Admin marked project sub-session ${sessionId} completed.`,
-      detail: { sessionId, projectId: match.project.id, nightIndex: match.night.nightIndex },
+    const result = await markNightCompleted(match.project.id, sessionId, {
+      framesShotByFilter: match.night.filterPlansTonight.map((p) => ({
+        filterName: p.filterName,
+        count: p.count,
+      })),
     })
-    notifyProjectNightCompletionEmail(
-      projectNightMailContext(result.project, match.night, {
-        filterProgressLines: projectFilterProgressEmailLines(result.project),
-        projectFinished: result.projectCompleted,
-      }),
-      new Date().toISOString()
-    )
-    if (result.projectCompleted) {
-      const board = await getBoardEntry(match.project.id)
-      if (board?.status === 'in_progress') {
-        await boardMarkCompleted(match.project.id)
+    if (!result) return { error: 'Could not mark sub-session completed' }
+    if (result.frameAccountingDeferred) {
+      return {
+        error:
+          'Accepted Raw sub-session needs graded frame counts from the observatory before progress can be updated.',
       }
-      publishProgress(match.project.id, { type: 'status', queueStatus: 'completed' })
     }
-    void reconcilePendingScheduleStatus({ force: true })
+    const night = result.project.nights.find((n) => n.id === sessionId) ?? match.night
+    await runProjectSubSessionCompletionSideEffects(
+      result.project,
+      night,
+      result.projectCompleted,
+      {
+        auditMessage: `Admin marked project sub-session ${sessionId} completed.`,
+      }
+    )
     return { ok: true }
   }
 

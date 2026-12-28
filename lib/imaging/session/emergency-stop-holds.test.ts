@@ -27,7 +27,6 @@ async function seedPendingSession() {
     count: 10,
     userId: 'test-estop-hold-submit',
     email: 'estop-hold@example.com',
-    sessionPassword: 'test-pass',
     firstName: 'Estop',
     lastName: 'Hold',
   })

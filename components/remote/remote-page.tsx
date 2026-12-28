@@ -37,6 +37,8 @@ import { RemoteScheduleStrip } from '@/components/remote/remote-schedule-strip'
 import { RemoteQueuePanel } from '@/components/remote/remote-queue-panel'
 import { RemoteSessionForm } from '@/components/remote/remote-session-form'
 import { RemoteModals } from '@/components/remote/remote-modals'
+import { type ImagingOutputMode, normalizeQueueOutputMode, parseImagingOutputMode } from '@/lib/imaging/output-mode'
+import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
 import {
   fetchMemberSavedSessions,
   loadMemberSavedSessionById,
@@ -58,7 +60,7 @@ import {
   toMosaicDraftPanel,
 } from '@/lib/remote/mosaic-form'
 import { nightDisplayLabel } from '@/lib/remote/night-label'
-import { progressMonitorHref, rememberSessionPassword } from '@/lib/remote/session-password-store'
+import { progressMonitorHref } from '@/lib/remote/progress-monitor-href'
 import {
   clipPlacementAroundOccupied,
   completedSessionOverlapsTonightStripWindow,
@@ -97,14 +99,11 @@ import {
   resolveExoplanetFrameIntervalSeconds,
 } from '@/lib/exoplanet/frame-interval'
 import { exoplanetEstimatedDurationSeconds } from '@/lib/exoplanet/timing'
-import { parseProjectNightSubId } from '@/lib/imaging-project-ids'
 import {
   glassPillDangerSm,
   glassPillDangerMd,
   glassPillDangerSolid,
   glassPillDisabled,
-  glassPillFullWidthMd,
-  glassPillFullWidthSm,
   glassPillMd,
   glassPillMuted,
   glassPillSm,
@@ -370,7 +369,7 @@ export default function RemotePage() {
       filter?: string | null
       exposureSeconds?: number
       count?: number
-      outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+      outputMode?: ImagingOutputMode
       ditherEnabled?: boolean
       cameraCoolingTempC?: -10 | 0 | null
       estimatedDurationSeconds?: number
@@ -433,7 +432,6 @@ export default function RemotePage() {
   const [reorderBusy, setReorderBusy] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
-  const [deletePassword, setDeletePassword] = useState('')
   const [deleteSubmitting, setDeleteSubmitting] = useState(false)
 
   const [filterPlans, setFilterPlans] = useState<FilterPlanFormRow[]>([])
@@ -451,8 +449,7 @@ export default function RemotePage() {
   const [decDegreePart, setDecDegreePart] = useState('')
   const [decMinutePart, setDecMinutePart] = useState('')
   const [decSecondPart, setDecSecondPart] = useState('')
-  const [sessionPassword, setSessionPassword] = useState('')
-  const [outputMode, setOutputMode] = useState<'raw_zip' | 'stacked_master' | 'none'>('raw_zip')
+  const [outputMode, setOutputMode] = useState<ImagingOutputMode>('raw_zip')
   const [ditherEnabled, setDitherEnabled] = useState(false)
   const [cameraCoolingTempC, setCameraCoolingTempC] = useState<-10 | 0 | null>(-10)
   const [ambientTempC, setAmbientTempC] = useState<number | null>(null)
@@ -594,7 +591,6 @@ export default function RemotePage() {
     void refreshCloudSavedSessions()
   }, [isLoggedIn, refreshCloudSavedSessions])
 
-  const [sessionPasswords, setSessionPasswords] = useState<Record<string, string>>({})
   const [catalogQuery, setCatalogQuery] = useState('')
   const [catalogLookupLoading, setCatalogLookupLoading] = useState(false)
   const [catalogLookupError, setCatalogLookupError] = useState<string | null>(null)
@@ -661,14 +657,6 @@ export default function RemotePage() {
   const [variableStarDurationUserSelected, setVariableStarDurationUserSelected] = useState(false)
 
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
-  const [authModalSessionId, setAuthModalSessionId] = useState<string | null>(null)
-  const [authModalAction, setAuthModalAction] = useState<
-    'progress' | 'project_progress' | 'project_download' | 'download' | 'edit' | null
-  >(null)
-  const [authPassword, setAuthPassword] = useState('')
-  const [authError, setAuthError] = useState<string | null>(null)
-  const [authSubmitting, setAuthSubmitting] = useState(false)
-
   const sortedVariableStars = useMemo(
     () =>
       [...variableStarCatalog].sort((a, b) =>
@@ -1369,8 +1357,11 @@ export default function RemotePage() {
             decDeg:
               typeof x.decDeg === 'number' && Number.isFinite(x.decDeg) ? x.decDeg : null,
             outputMode: (() => {
-              if (x.outputMode === 'none') return 'none' as const
-              if (x.outputMode === 'raw_zip' || x.outputMode === 'stacked_master') return 'raw_zip' as const
+              const parsed = parseImagingOutputMode(x.outputMode)
+              if (x.outputMode === 'accepted_raw' || x.outputMode === 'none' || x.outputMode === 'raw_zip') {
+                return normalizeQueueOutputMode(parsed, imagingSequenceTemplate(sessionType))
+              }
+              if (x.outputMode === 'stacked_master') return 'raw_zip' as const
               return undefined
             })(),
             ditherEnabled: x.ditherEnabled === true,
@@ -1994,8 +1985,7 @@ export default function RemotePage() {
       decDegreePart,
       decMinutePart,
       decSecondPart,
-      sessionPassword,
-      outputMode: outputMode === 'none' ? 'none' : 'raw_zip',
+      outputMode: normalizeQueueOutputMode(outputMode, imagingSequenceTemplate(sessionType)),
       ditherEnabled,
       cameraCoolingTempC,
       filterPlans: filterPlans.map((p) => ({ ...p })),
@@ -2018,7 +2008,6 @@ export default function RemotePage() {
     decDegreePart,
     decMinutePart,
     decSecondPart,
-    sessionPassword,
     outputMode,
     ditherEnabled,
     cameraCoolingTempC,
@@ -2054,8 +2043,7 @@ export default function RemotePage() {
       setDecDegreePart(form.decDegreePart)
       setDecMinutePart(form.decMinutePart)
       setDecSecondPart(form.decSecondPart)
-      setSessionPassword(form.sessionPassword)
-      setOutputMode(form.outputMode === 'none' ? 'none' : 'raw_zip')
+      setOutputMode(normalizeQueueOutputMode(form.outputMode, imagingSequenceTemplate(form.sessionType)))
       setDitherEnabled(form.ditherEnabled === true)
       if (form.cameraCoolingTempC === null || form.cameraCoolingTempC === 0 || form.cameraCoolingTempC === -10) {
         setCameraCoolingTempC(form.cameraCoolingTempC)
@@ -2658,35 +2646,27 @@ export default function RemotePage() {
 
   const openProgressMonitor = useCallback(
     (sessionId: string) => {
-      const pwd = sessionPasswords[sessionId] ?? ''
-      if (pwd) rememberSessionPassword(sessionId, pwd)
       router.push(progressMonitorHref(sessionId))
     },
-    [router, sessionPasswords]
-  )
-
-  const resolveSessionPassword = useCallback(
-    (sessionId: string): string => {
-      const direct = sessionPasswords[sessionId]
-      if (direct) return direct
-      const nightSub = parseProjectNightSubId(sessionId)
-      if (nightSub) return sessionPasswords[nightSub.projectId] ?? ''
-      return ''
-    },
-    [sessionPasswords]
+    [router]
   )
 
   const downloadSessionFile = useCallback(
-    async (queueId: string, password: string): Promise<string | null> => {
+    async (queueId: string): Promise<string | null> => {
       const res = await observatorySiteFetch(
         `/api/imaging/download?queueId=${encodeURIComponent(queueId)}&mode=json`,
         siteId,
         {
           credentials: 'include',
-          headers: password ? { 'x-session-password': password } : {},
         }
       )
       const data = await res.json().catch(() => ({}))
+      if (data?.code === 'no_valid_frames') {
+        return 'No valid frames were accepted for this session.'
+      }
+      if (data?.code === 'frame_evaluation_failed') {
+        return 'Frame evaluation could not be completed for this session. Contact the observatory.'
+      }
       if (!res.ok || data?.ok !== true || typeof data.signedUrl !== 'string') {
         return typeof data.error === 'string' ? data.error : 'Download failed.'
       }
@@ -2871,14 +2851,10 @@ export default function RemotePage() {
         : undefined
 
     const endpoint = editingSessionId ? `/api/imaging/queue/${encodeURIComponent(editingSessionId)}` : '/api/imaging/queue'
-    const editCredential = editingSessionId ? sessionPasswords[editingSessionId] ?? '' : ''
     const res = await observatorySiteFetch(endpoint, siteId, {
       method: editingSessionId ? 'PUT' : 'POST',
       credentials: 'include',
-      headers: {
-        ...jsonHeaders,
-        ...(editingSessionId && editCredential && !isAdmin ? { 'x-edit-credential': editCredential } : {}),
-      },
+      headers: jsonHeaders,
       body: JSON.stringify({
         count: firstPlan.count,
         exposureSeconds: firstPlan.exposureSeconds,
@@ -2891,8 +2867,7 @@ export default function RemotePage() {
         raHours: coords.raHours,
         decDeg: coords.decDeg,
         whenClosedBehavior: 'queue_until_ready',
-        ...(isLoggedIn && !sessionPassword.trim() ? {} : { sessionPassword }),
-        outputMode: outputMode === 'none' ? 'none' : 'raw_zip',
+        outputMode: normalizeQueueOutputMode(outputMode, imagingSequenceTemplate(sessionType)),
         ditherEnabled: sessionType === 'dso' && ditherEnabled,
         cameraCoolingTempC,
         estimatedDurationSeconds,
@@ -2942,7 +2917,6 @@ export default function RemotePage() {
     setDecDegreePart('')
     setDecMinutePart('')
     setDecSecondPart('')
-    setSessionPassword('')
     setOutputMode('raw_zip')
     setDitherEnabled(false)
     setSessionType('dso')
@@ -2969,11 +2943,10 @@ export default function RemotePage() {
     await refreshQueue()
   }
 
-  async function handleDeleteRequest(id: string, password: string) {
+  async function handleDeleteRequest(id: string) {
     const res = await observatorySiteFetch(`/api/imaging/queue/${id}`, siteId, {
       method: 'DELETE',
       credentials: 'include',
-      headers: password.trim() ? { 'x-delete-credential': password.trim() } : {},
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) {
@@ -2982,17 +2955,15 @@ export default function RemotePage() {
     }
     setShowDeleteModal(false)
     setDeleteTargetId(null)
-    setDeletePassword('')
     await refreshQueue()
   }
 
   const saveProjectProgress = useCallback(async (projectId: string, capturedByRow: number[]) => {
     try {
-      const password = sessionPasswords[projectId] ?? ''
       const res = await observatorySiteFetch(`/api/imaging/queue/${encodeURIComponent(projectId)}/progress`, siteId, {
         method: 'PATCH',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(password ? { 'x-session-password': password } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ capturedByRow }),
       })
       const data = await res.json().catch(() => ({}))
@@ -3002,7 +2973,7 @@ export default function RemotePage() {
     } catch {
       return 'Could not save project progress. Check your connection and try again.'
     }
-  }, [refreshQueue, sessionPasswords, siteId])
+  }, [refreshQueue, siteId])
 
   const openProjectPickerAfterAccess = useCallback(
     async (projectId: string, purpose: 'progress' | 'download') => {
@@ -3026,33 +2997,12 @@ export default function RemotePage() {
       if (!canInteractWithSession(item)) return
       const isProjectSession = item.projectMode === true || (item.nights?.length ?? 0) > 0
       if (isProjectSession) {
-        if (isAdmin || sessionOwnedByMe(item)) {
-          await openProjectPickerAfterAccess(item.id, 'progress')
-          return
-        }
-        setAuthModalSessionId(item.id)
-        setAuthModalAction('project_progress')
-        setAuthError(null)
-        setAuthPassword(sessionPasswords[item.id] ?? '')
+        await openProjectPickerAfterAccess(item.id, 'progress')
         return
       }
-      if (isAdmin || sessionOwnedByMe(item)) {
-        openProgressMonitor(item.id)
-        return
-      }
-      setAuthModalSessionId(item.id)
-      setAuthModalAction('progress')
-      setAuthError(null)
-      setAuthPassword(sessionPasswords[item.id] ?? '')
+      openProgressMonitor(item.id)
     },
-    [
-      canInteractWithSession,
-      isAdmin,
-      openProgressMonitor,
-      openProjectPickerAfterAccess,
-      sessionOwnedByMe,
-      sessionPasswords,
-    ]
+    [canInteractWithSession, openProgressMonitor, openProjectPickerAfterAccess]
   )
 
   const handleDownloadClick = useCallback(
@@ -3060,49 +3010,21 @@ export default function RemotePage() {
       if (!canInteractWithSession(item)) return
       const isProjectSession = item.projectMode === true || (item.nights?.length ?? 0) > 0
       if (isProjectSession) {
-        if (isAdmin || sessionOwnedByMe(item)) {
-          await openProjectPickerAfterAccess(item.id, 'download')
-          return
-        }
-        setAuthModalSessionId(item.id)
-        setAuthModalAction('project_download')
-        setAuthError(null)
-        setAuthPassword(sessionPasswords[item.id] ?? '')
+        await openProjectPickerAfterAccess(item.id, 'download')
         return
       }
-      if (isAdmin || sessionOwnedByMe(item)) {
-        const err = await downloadSessionFile(item.id, '')
-        if (err) setDeleteError(err)
-        return
-      }
-      setAuthModalSessionId(item.id)
-      setAuthModalAction('download')
-      setAuthError(null)
-      setAuthPassword(sessionPasswords[item.id] ?? '')
+      const err = await downloadSessionFile(item.id)
+      if (err) setDeleteError(err)
     },
-    [
-      canInteractWithSession,
-      downloadSessionFile,
-      isAdmin,
-      openProjectPickerAfterAccess,
-      sessionOwnedByMe,
-      sessionPasswords,
-    ]
+    [canInteractWithSession, downloadSessionFile, openProjectPickerAfterAccess]
   )
 
   const handleEditSessionClick = useCallback(
     (item: (typeof queueItems)[number]) => {
       if (!canInteractWithSession(item)) return
-      if (isAdmin || sessionOwnedByMe(item)) {
-        beginEditSession(item)
-        return
-      }
-      setAuthModalSessionId(item.id)
-      setAuthModalAction('edit')
-      setAuthError(null)
-      setAuthPassword(sessionPasswords[item.id] ?? '')
+      beginEditSession(item)
     },
-    [canInteractWithSession, isAdmin, sessionOwnedByMe, sessionPasswords]
+    [beginEditSession, canInteractWithSession]
   )
 
   const handleReorderSessions = useCallback(
@@ -3142,7 +3064,6 @@ export default function RemotePage() {
   const handleDeleteSessionClick = useCallback((item: (typeof queueItems)[number]) => {
     setDeleteError(null)
     setDeleteTargetId(item.id)
-    setDeletePassword('')
     setShowDeleteModal(true)
   }, [])
 
@@ -3252,7 +3173,9 @@ export default function RemotePage() {
       setVariableStarFrameIntervalMinutes(VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT)
       setFrameIntervalSeconds(EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT)
     }
-    setOutputMode(item.outputMode === 'none' ? 'none' : 'raw_zip')
+    setOutputMode(
+      normalizeQueueOutputMode(item.outputMode, imagingSequenceTemplate(item.sessionType ?? 'dso'))
+    )
     setDitherEnabled(item.ditherEnabled === true)
     if (item.cameraCoolingTempC === null || item.cameraCoolingTempC === 0 || item.cameraCoolingTempC === -10) {
       setCameraCoolingTempC(item.cameraCoolingTempC)
@@ -3313,7 +3236,6 @@ export default function RemotePage() {
       setFilterPlans(sharedFilterForms)
     }
 
-    setSessionPassword('')
     setSubmitError(null)
     setSubmitSuccess('Editing pending session. Update fields then click Finish Editing.')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -3582,8 +3504,6 @@ export default function RemotePage() {
           setDecMinutePart={setDecMinutePart}
           decSecondPart={decSecondPart}
           setDecSecondPart={setDecSecondPart}
-          sessionPassword={sessionPassword}
-          setSessionPassword={setSessionPassword}
           outputMode={outputMode}
           setOutputMode={setOutputMode}
           ditherEnabled={ditherEnabled}
@@ -3663,30 +3583,13 @@ export default function RemotePage() {
         nightPickerProjectId={nightPickerProjectId}
         nightPickerPurpose={nightPickerPurpose}
         queueItems={queueItems}
-        sessionOwnedByMe={sessionOwnedByMe}
-        sessionPasswords={sessionPasswords}
-        isAdmin={isAdmin}
         downloadSessionFile={downloadSessionFile}
         setDeleteError={setDeleteError}
         saveProjectProgress={saveProjectProgress}
         setNightPickerProjectId={setNightPickerProjectId}
         setNightPickerPurpose={setNightPickerPurpose}
-        setAuthModalSessionId={setAuthModalSessionId}
-        setAuthModalAction={setAuthModalAction}
-        setAuthError={setAuthError}
-        setSessionPasswords={setSessionPasswords}
-        authModalSessionId={authModalSessionId}
-        authModalAction={authModalAction}
-        authPassword={authPassword}
-        setAuthPassword={setAuthPassword}
-        authError={authError}
-        authSubmitting={authSubmitting}
-        setAuthSubmitting={setAuthSubmitting}
-        beginEditSession={beginEditSession}
         showDeleteModal={showDeleteModal}
         deleteTargetId={deleteTargetId}
-        deletePassword={deletePassword}
-        setDeletePassword={setDeletePassword}
         deleteError={deleteError}
         deleteSubmitting={deleteSubmitting}
         setDeleteSubmitting={setDeleteSubmitting}

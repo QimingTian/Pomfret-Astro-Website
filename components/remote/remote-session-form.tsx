@@ -17,6 +17,7 @@ import { VariableStarPreviewCharts, type VariableStarChartStar } from '@/app/das
 import { ExoplanetPreviewCharts } from '@/app/dashboard/remote/exoplanet-preview-charts'
 import { formatDurationShort } from '@/lib/remote/format'
 import { VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT } from '@/lib/imaging/nina/variable-star-frame-interval'
+import type { ImagingOutputMode } from '@/lib/imaging/output-mode'
 import type { ExoplanetRow } from '@/lib/exoplanet/types'
 import {
   EXOPLANET_FILTER_OPTIONS,
@@ -178,10 +179,8 @@ export type RemoteSessionFormProps = {
   setDecMinutePart: Dispatch<SetStateAction<string>>
   decSecondPart: string
   setDecSecondPart: Dispatch<SetStateAction<string>>
-  sessionPassword: string
-  setSessionPassword: Dispatch<SetStateAction<string>>
-  outputMode: 'raw_zip' | 'stacked_master' | 'none'
-  setOutputMode: Dispatch<SetStateAction<'raw_zip' | 'stacked_master' | 'none'>>
+  outputMode: ImagingOutputMode
+  setOutputMode: Dispatch<SetStateAction<ImagingOutputMode>>
   ditherEnabled: boolean
   setDitherEnabled: Dispatch<SetStateAction<boolean>>
   projectModeTri: ProjectModeTri
@@ -300,8 +299,6 @@ export function RemoteSessionForm({
   setDecMinutePart,
   decSecondPart,
   setDecSecondPart,
-  sessionPassword,
-  setSessionPassword,
   outputMode,
   setOutputMode,
   ditherEnabled,
@@ -509,7 +506,6 @@ export function RemoteSessionForm({
                   setDecDegreePart('')
                   setDecMinutePart('')
                   setDecSecondPart('')
-                  setSessionPassword('')
                   setCatalogQuery('')
                   setCatalogLookupResult(null)
                   setCatalogLookupError(null)
@@ -519,7 +515,7 @@ export function RemoteSessionForm({
                   setVariableStarListSelection('')
                   setVariableStarFilterSelection([])
                   setSessionType('variable_star')
-                  setOutputMode('raw_zip')
+                  setOutputMode((m) => (m === 'accepted_raw' ? 'raw_zip' : m))
                   setFilterPlans([{ filterName: 'G', count: '10', exposureSeconds: '60' }])
                   setVariableStarBlockHours(1)
                   setVariableStarFrameIntervalMinutes(VARIABLE_STAR_FRAME_INTERVAL_MINUTES_DEFAULT)
@@ -541,7 +537,6 @@ export function RemoteSessionForm({
                   setDecDegreePart('')
                   setDecMinutePart('')
                   setDecSecondPart('')
-                  setSessionPassword('')
                   setCatalogQuery('')
                   setCatalogLookupResult(null)
                   setCatalogLookupError(null)
@@ -553,7 +548,7 @@ export function RemoteSessionForm({
                   setExoplanetListSelection('')
                   setExoplanetFilterSelection([])
                   setSessionType('exoplanet')
-                  setOutputMode('raw_zip')
+                  setOutputMode((m) => (m === 'accepted_raw' ? 'raw_zip' : m))
                   setFilterPlans([{ filterName: 'G', count: '10', exposureSeconds: '60' }])
                   setFrameIntervalSeconds(EXOPLANET_FRAME_INTERVAL_SECONDS_DEFAULT)
                 }}
@@ -1158,8 +1153,17 @@ export function RemoteSessionForm({
                   onClick={() => setOutputMode('raw_zip')}
                   className={outputMode === 'raw_zip' ? glassPillToggleActive : glassPillToggleIdle}
                 >
-                  Raw ZIP
+                  Raw
                 </button>
+                {sessionType === 'dso' && (
+                  <button
+                    type="button"
+                    onClick={() => setOutputMode('accepted_raw')}
+                    className={outputMode === 'accepted_raw' ? glassPillToggleActive : glassPillToggleIdle}
+                  >
+                    Accepted Raw
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setOutputMode('none')}

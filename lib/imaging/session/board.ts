@@ -31,7 +31,7 @@ export type SessionBoardEntry = {
   filter?: string | null
   exposureSeconds?: number
   count?: number
-  outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode?: 'raw_zip' | 'accepted_raw' | 'none'
   filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
   estimatedDurationSeconds?: number
   /** Carried from the queue so Check progress still shows On/Off after consume. */
@@ -106,7 +106,7 @@ function normalizeEntries(raw: unknown): SessionBoardEntry[] {
       ((e as SessionBoardEntry).count == null || typeof (e as SessionBoardEntry).count === 'number') &&
       ((e as SessionBoardEntry).outputMode == null ||
         (e as SessionBoardEntry).outputMode === 'raw_zip' ||
-        (e as SessionBoardEntry).outputMode === 'stacked_master' ||
+        (e as SessionBoardEntry).outputMode === 'accepted_raw' ||
         (e as SessionBoardEntry).outputMode === 'none') &&
       ((e as SessionBoardEntry).filterPlans == null || Array.isArray((e as SessionBoardEntry).filterPlans)) &&
       ((e as SessionBoardEntry).estimatedDurationSeconds == null ||
@@ -322,14 +322,13 @@ export async function boardUpsertInProgress(input: {
   filter?: string | null
   exposureSeconds?: number
   count?: number
-  outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode?: 'raw_zip' | 'accepted_raw' | 'none'
   filterPlans?: Array<{ filterName: string; exposureSeconds: number; count: number }>
   estimatedDurationSeconds?: number
   ditherEnabled?: boolean
   /** Target °C, or `null` for No Cooling. */
   cameraCoolingTempC?: number | null
   plannedStartIso?: string | null
-  sessionPasswordHash?: string
   userId?: string
   projectMode?: boolean
   sequenceTemplate?: 'dso' | 'variable_star' | 'exoplanet' | 'asteroid_occultation'
@@ -374,7 +373,6 @@ export async function boardUpsertInProgress(input: {
     plannedStartIso,
     completedAt: undefined,
     downloadedAt: undefined,
-    sessionPasswordHash: input.sessionPasswordHash,
     ...(input.userId ? { userId: input.userId } : {}),
     ...(input.projectMode ? { projectMode: true as const } : {}),
     ...(input.sequenceTemplate === 'variable_star' ||

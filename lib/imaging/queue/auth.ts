@@ -8,7 +8,7 @@ export const imagingCorsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers':
-    'Authorization, Content-Type, x-nina-session-progress-secret, x-nina-mount-telemetry-secret, x-imaging-r2-secret, x-delete-credential, x-session-password',
+    'Authorization, Content-Type, x-nina-session-progress-secret, x-nina-mount-telemetry-secret, x-imaging-r2-secret',
 }
 
 const CORS_ALLOW_METHODS = imagingCorsHeaders['Access-Control-Allow-Methods']

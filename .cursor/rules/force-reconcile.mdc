@@ -1,0 +1,28 @@
+---
+description: How to force a Pomfret schedule reconcile
+alwaysApply: true
+---
+
+# Force reconcile
+
+Do this immediately. Do not pull Vercel env or call the production cron URL: `CRON_SECRET` is sensitive and comes back as a placeholder, so that request returns 401.
+
+From `Technology/website`, with `.env.local` loaded:
+
+```bash
+set -a && source .env.local && set +a
+npx tsx -e '
+import { reconcilePendingScheduleStatus } from "@/lib/imaging-queue-reconcile"
+import { withObservatorySiteAsync } from "@/lib/observatory-site-scope"
+import "@/lib/observatory-site-als"
+async function main() {
+  await withObservatorySiteAsync("pomfret", async () => {
+    await reconcilePendingScheduleStatus({ force: true })
+  })
+  console.log("reconcile done", new Date().toISOString())
+}
+main().catch((err) => { console.error(err); process.exit(1) })
+'
+```
+
+`force: true` skips the 15s debounce. Pomfret live data is on the unscoped KV keys. After it returns, read `imaging-queue-requests` and `imaging-projects` and report status, planned start, and the first schedule reason.

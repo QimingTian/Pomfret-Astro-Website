@@ -2,11 +2,6 @@ import { NextRequest } from 'next/server'
 import { logMissingProductionSecret, observatorySecretConfigured } from '@/lib/production-secrets'
 import { appendAuditLog } from '@/lib/imaging-audit-log'
 import { sendCompletionEmail } from '@/lib/imaging-completion-email'
-import {
-  notifyProjectNightCompletionEmail,
-  projectFilterProgressEmailLines,
-  projectNightMailContext,
-} from '@/lib/imaging-project-night-email'
 import { publishProgress } from '@/lib/imaging-progress-live'
 import { imagingCorsOptions, withImagingCors } from '@/lib/imaging-queue-auth'
 import { parseProjectNightSubId } from '@/lib/imaging-project-ids'
@@ -15,6 +10,7 @@ import { reconcilePendingScheduleStatus } from '@/lib/imaging-queue-reconcile'
 import { hasRemainingTonightImagingWork } from '@/lib/imaging-tonight-complete'
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
 import { runWithRequestSite } from '@/lib/imaging/run-with-request-site'
+import { runProjectSubSessionCompletionSideEffects } from '@/lib/imaging/project/complete-sub-session-side-effects'
 import {
   getProjectByNightSubId,
   markNightCompleted,
@@ -228,29 +224,26 @@ export async function POST(request: NextRequest) {
         const result = await markNightCompleted(match.project.id, queueId)
         if (result) {
           const completedAtIso = new Date().toISOString()
-          publishProgress(queueId, { type: 'status', queueStatus: 'completed' })
-          void appendAuditLog({
-            kind: 'queue.status',
-            message: `Project sub-session ${queueId} completed (end signal from NINA).`,
-            detail: { id: queueId, projectId: match.project.id, target: match.project.target },
-          })
-          notifyProjectNightCompletionEmail(
-            projectNightMailContext(result.project, match.night, {
-              filterProgressLines: projectFilterProgressEmailLines(result.project),
-              projectFinished: result.projectCompleted,
-            }),
-            completedAtIso
-          )
-          if (result.projectCompleted) {
-            const board = await getBoardEntry(match.project.id)
-            if (board?.status === 'in_progress') {
-              await boardMarkCompleted(match.project.id)
-            }
-            publishProgress(match.project.id, { type: 'status', queueStatus: 'completed' })
+          if (result.frameAccountingDeferred) {
+            publishProgress(queueId, { type: 'status', queueStatus: 'completed' })
+            void appendAuditLog({
+              kind: 'queue.status',
+              message: `Project sub-session ${queueId} completed (NINA); awaiting Accepted Raw frame grading for progress.`,
+              detail: { id: queueId, projectId: match.project.id, target: match.project.target },
+            })
+          } else {
+            const night =
+              result.project.nights.find((n) => n.id === queueId) ?? match.night
+            await runProjectSubSessionCompletionSideEffects(
+              result.project,
+              night,
+              result.projectCompleted,
+              {
+                completedAtIso,
+                auditMessage: `Project sub-session ${queueId} completed (end signal from NINA).`,
+              }
+            )
           }
-          // Must finish reconcile + end-night decision before responding so the next
-          // project is scheduled (or end-night correctly armed) before NINA's next poll.
-          await markEndNightDueIfTonightComplete()
         }
       }
       return withImagingCors({ ok: true as const })

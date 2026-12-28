@@ -40,7 +40,6 @@ export const glassPillMuted = `${base} glass-pill-muted px-4 py-2 text-sm text-g
 export const glassPillDisabled = `${base} glass-pill-disabled px-3 py-1.5 text-xs font-medium`
 export const glassPillIcon = `${base} glass-pill-icon p-2.5`
 
-export const glassPillFullWidthSm = `${base} w-full px-3 py-2 text-sm font-medium text-white`
 export const glassPillFullWidthMd = `${base} w-full px-3 py-2 text-center text-sm font-medium text-white`
 
 /** Form fields — same 9999px radius as glass pills. */

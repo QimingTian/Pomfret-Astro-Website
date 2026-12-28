@@ -404,7 +404,6 @@ async function deliverProjectSubSessionJson(
       (typeof projectRef.cameraCoolingTempC === 'number' && Number.isFinite(projectRef.cameraCoolingTempC))
         ? { cameraCoolingTempC: projectRef.cameraCoolingTempC }
         : {}),
-      sessionPasswordHash: projectRef.sessionPasswordHash,
       userId: projectRef.userId,
       projectMode: true,
     })
@@ -892,7 +891,6 @@ export async function GET(request: NextRequest) {
       ? { cameraCoolingTempC: consumed.cameraCoolingTempC }
       : {}),
     plannedStartIso: consumed.plannedStartIso ?? null,
-    sessionPasswordHash: consumed.sessionPasswordHash,
     userId: consumed.userId,
     sequenceTemplate: imagingSequenceTemplate(consumed.sequenceTemplate),
     ...(consumed.sequenceTemplate === 'variable_star' &&

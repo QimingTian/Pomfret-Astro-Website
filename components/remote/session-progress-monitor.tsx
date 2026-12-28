@@ -7,7 +7,6 @@ import dynamic from 'next/dynamic'
 import AllSkyCameraView from '@/components/AllSkyCameraView'
 import { TelescopeStatusPanel } from '@/app/dashboard/remote/telescope-status-panel'
 import { observatorySiteFetch, useObservatorySite } from '@/components/observatory-site-provider'
-import { useMember } from '@/hooks/use-member'
 import { useAdaptivePoll } from '@/hooks/use-adaptive-poll'
 import { siteHasAllSkyCamera } from '@/lib/admin-site-access'
 import { formatRaDecPair } from '@/lib/format-radec'
@@ -26,10 +25,6 @@ import {
   resolveExoplanetFrameIntervalSeconds,
 } from '@/lib/exoplanet/frame-interval'
 import { exoplanetWindowFromQueueRow } from '@/lib/exoplanet/submission'
-import {
-  recalledSessionPassword,
-  rememberSessionPassword,
-} from '@/lib/remote/session-password-store'
 import { MonitorWeatherPane } from '@/components/remote/monitor-weather-pane'
 import { NightModeToggle } from '@/components/night-mode-toggle'
 
@@ -197,8 +192,6 @@ export function SessionProgressMonitor() {
   const demoWeather = demoParam === 'weather'
   const sessionId = isDemo ? DEMO_SESSION_ID : (searchParams.get('session') ?? '').trim()
   const { siteId, hasSite, setSiteId } = useObservatorySite()
-  const member = useMember()
-  const isAdmin = member.status === 'authenticated' && member.isAdmin
   const hasAsc = !demoWeather && (isDemo || siteHasAllSkyCamera(siteId))
 
   useEffect(() => {
@@ -212,14 +205,10 @@ export function SessionProgressMonitor() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [previewUpdatedAt, setPreviewUpdatedAt] = useState<string | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
-  const [passwordDraft, setPasswordDraft] = useState('')
-  const [password, setPassword] = useState(() => (sessionId ? recalledSessionPassword(sessionId) : ''))
   const previewFingerprintRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (isDemo) {
-      setPassword('')
-      setPasswordDraft('')
       setLines(demoLines())
       setQueueStatus('in_progress')
       setError(null)
@@ -229,8 +218,6 @@ export function SessionProgressMonitor() {
       previewFingerprintRef.current = 'demo'
       return
     }
-    setPassword(sessionId ? recalledSessionPassword(sessionId) : '')
-    setPasswordDraft('')
     setLines([])
     setQueueStatus(null)
     setError(null)
@@ -261,15 +248,13 @@ export function SessionProgressMonitor() {
   )
 
   const loadPreview = useCallback(
-    async (id: string, pwd: string) => {
-      if (!pwd && !isAdmin) return
+    async (id: string) => {
       try {
         const res = await observatorySiteFetch(
           `/api/imaging/preview?queueId=${encodeURIComponent(id)}&mode=json&_=${Date.now()}`,
           siteId,
           {
             credentials: 'include',
-            headers: pwd ? { 'x-session-password': pwd } : {},
             cache: 'no-store',
           }
         )
@@ -301,7 +286,7 @@ export function SessionProgressMonitor() {
         setPreviewError('Preview unavailable.')
       }
     },
-    [isAdmin, siteId]
+    [siteId]
   )
 
   useAdaptivePoll(
@@ -309,10 +294,9 @@ export function SessionProgressMonitor() {
     async () => {
       if (!sessionId) return
       try {
-        const headers: HeadersInit = password ? { 'x-session-password': password } : {}
         const res = await observatorySiteFetch(`/api/imaging/queue/${encodeURIComponent(sessionId)}/progress`, siteId, {
           cache: 'no-store',
-          headers,
+          credentials: 'include',
         })
         const data = (await res.json().catch(() => ({}))) as {
           ok?: boolean
@@ -339,9 +323,9 @@ export function SessionProgressMonitor() {
     'preview',
     () => {
       if (!sessionId) return
-      void loadPreview(sessionId, password)
+      void loadPreview(sessionId)
     },
-    { enabled: Boolean(sessionId) && !isDemo, imagingActive, resetKey: `${siteId}:${sessionId}:${password}` }
+    { enabled: Boolean(sessionId) && !isDemo, imagingActive, resetKey: `${siteId}:${sessionId}` }
   )
 
   const status = queueStatus ?? detail?.status ?? null
@@ -437,7 +421,15 @@ export function SessionProgressMonitor() {
                 </div>
                 <div>
                   <dt className="text-white/45">Output</dt>
-                  <dd className="text-white">{detail.outputMode ?? '—'}</dd>
+                  <dd className="text-white">
+                    {detail.outputMode === 'accepted_raw'
+                      ? 'Accepted Raw'
+                      : detail.outputMode === 'none'
+                        ? 'None'
+                        : detail.outputMode === 'raw_zip'
+                          ? 'Raw'
+                          : (detail.outputMode ?? '—')}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-white/45">Contact</dt>
@@ -554,29 +546,6 @@ export function SessionProgressMonitor() {
                       ? 'Session marked failed. Waiting for observatory posts…'
                       : 'Waiting for observatory posts…'}
               </p>
-              {!isAdmin && !password ? (
-                <form
-                  className="mt-4 flex flex-col items-stretch gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const next = passwordDraft.trim()
-                    if (!next || !sessionId) return
-                    rememberSessionPassword(sessionId, next)
-                    setPassword(next)
-                  }}
-                >
-                  <input
-                    type="password"
-                    value={passwordDraft}
-                    onChange={(e) => setPasswordDraft(e.target.value)}
-                    placeholder="Session password"
-                    className="rounded-full border border-white/20 bg-transparent px-3 py-2 text-sm"
-                  />
-                  <button type="submit" className={glassPillSm}>
-                    Use password
-                  </button>
-                </form>
-              ) : null}
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs leading-relaxed">

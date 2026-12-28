@@ -55,7 +55,6 @@ test('a project sub-session waiting for its planned start does not end the deliv
     count: 5,
     userId: 'test-user-passthrough',
     email: 'passthrough@example.com',
-    sessionPassword: 'test-pass',
     firstName: 'Pass',
     lastName: 'Through',
   })

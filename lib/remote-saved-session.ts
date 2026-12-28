@@ -10,8 +10,9 @@ export type RemoteSavedSessionFormV1 = {
   decDegreePart: string
   decMinutePart: string
   decSecondPart: string
-  sessionPassword: string
-  outputMode: 'raw_zip' | 'stacked_master' | 'none'
+  /** Older saved forms may still contain this field. It is ignored. */
+  sessionPassword?: string
+  outputMode: 'raw_zip' | 'accepted_raw' | 'none'
   ditherEnabled?: boolean
   cameraCoolingTempC?: -10 | 0 | null
   filterPlans: Array<{ filterName: string; count: string; exposureSeconds: string }>

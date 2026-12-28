@@ -23,8 +23,7 @@ export async function GET(request: NextRequest) {
     return withImagingCors({ ok: false as const, error: 'Missing queueId' }, 400)
   }
 
-  const providedPassword = request.headers.get('x-session-password')?.trim() || null
-  const auth = await authorizeImagingSession(request, queueId, providedPassword)
+  const auth = await authorizeImagingSession(request, queueId)
   if (!auth.ok) {
     return withImagingCors({ ok: false as const, error: auth.error }, auth.status)
   }
@@ -50,7 +49,7 @@ export async function GET(request: NextRequest) {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
       'Access-Control-Allow-Headers':
-        'Authorization, Content-Type, x-nina-session-progress-secret, x-imaging-r2-secret, x-session-password',
+        'Authorization, Content-Type, x-nina-session-progress-secret, x-imaging-r2-secret',
       'Cache-Control': 'no-store',
       'Content-Type': latest.contentType || 'image/jpeg',
       ETag: `"${latest.updatedAt}"`,

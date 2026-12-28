@@ -20,7 +20,6 @@ import {
   variableStarBlockHoursFromTotalSeconds,
   variableStarSessionDurationSeconds,
 } from '@/lib/imaging-session-overhead'
-import { hashSessionPassword } from '@/lib/session-password'
 import { postgresReadsEnabled } from '@/lib/db'
 import { REDIS_LIVE_KEYS } from '@/lib/db/data-plane'
 import { kvEnabled, kvGetDocumentStrict, kvSetJson } from '@/lib/kv-rest'
@@ -36,6 +35,7 @@ import { altitudeCoverageMsAtMinAltitude, pomfretTargetObservabilityError } from
 import { formatRaDecTargetLabel } from '@/lib/format-radec'
 import type { ImagingSequenceTemplate } from '@/lib/imaging/sequence-template'
 import { imagingSequenceTemplate } from '@/lib/imaging/sequence-template'
+import { normalizeQueueOutputMode } from '@/lib/imaging/output-mode'
 
 /** Queue lifecycle: mutually exclusive (no separate scheduleStatus flag). */
 export type ImagingRequestStatus =
@@ -60,7 +60,7 @@ export interface ImagingRequest {
   filter: string | null
   exposureSeconds: number
   count: number
-  outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode?: 'raw_zip' | 'accepted_raw' | 'none'
   ditherEnabled?: boolean
   /** Target °C, or `null` for No Cooling. */
   cameraCoolingTempC?: number | null
@@ -73,6 +73,7 @@ export interface ImagingRequest {
   email?: string | null
   /** Full NINA sequence JSON (only present for requests created after this feature). */
   ninaSequenceJson?: string
+  /** Present only on older stored records. Access uses the signed-in owner or an administrator. */
   sessionPasswordHash?: string
   /** @deprecated Migrated into `status === 'scheduled'`; stripped on load. */
   scheduleStatus?: 'scheduled' | 'unscheduled'
@@ -139,7 +140,6 @@ const MAX_QUEUE = 100
 const MAX_TARGET = 200
 const MAX_FILTER = 64
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const STACKED_MASTER_REQUIRED_EXPOSURE_SECONDS = 600
 const VARIABLE_STAR_ESTIMATE_ALTITUDE_DEG = 40
 export {
   DSO_SESSION_OVERHEAD_SEC,
@@ -571,9 +571,8 @@ export interface CreateImagingInput {
   filter: string | null
   exposureSeconds: number | string
   count: number | string
-  sessionPassword?: string
   userId?: string
-  outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode?: 'raw_zip' | 'accepted_raw' | 'none'
   ditherEnabled?: boolean
   /** Target °C, or `null` for No Cooling (CoolCamera stripped from NINA JSON). */
   cameraCoolingTempC?: number | null
@@ -739,18 +738,7 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
   }
 
   const notes: string | null = null
-  const outputMode: 'raw_zip' | 'stacked_master' | 'none' =
-    input.outputMode === 'stacked_master'
-      ? 'stacked_master'
-      : input.outputMode === 'none'
-        ? 'none'
-        : 'raw_zip'
-  if (
-    outputMode === 'stacked_master' &&
-    normalizedFilterPlans.some((p) => p.exposureSeconds !== STACKED_MASTER_REQUIRED_EXPOSURE_SECONDS)
-  ) {
-    return { error: '600s is required for stacked master mode.' }
-  }
+  const outputMode = normalizeQueueOutputMode(input.outputMode, sequenceTemplate)
   const id = crypto.randomUUID()
   const variableStarDurationOpts =
     sequenceTemplate === 'variable_star'
@@ -809,14 +797,6 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
       ? resolveVariableStarFrameIntervalMinutes(input.variableStarFrameIntervalMinutes)
       : undefined
   const exoplanetEphemeris: ExoplanetQueueEphemeris | undefined = exoplanetSubmission ?? undefined
-  const sessionPassword = typeof input.sessionPassword === 'string' ? input.sessionPassword.trim() : ''
-  let sessionPasswordHash: string | undefined
-  if (sessionPassword.length > 128) {
-    return { error: 'Session password must be at most 128 characters' }
-  }
-  if (sessionPassword) {
-    sessionPasswordHash = await hashSessionPassword(sessionPassword)
-  }
 
   let ninaSequenceJson: string
   try {
@@ -878,7 +858,6 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
     lastName,
     email,
     ninaSequenceJson,
-    ...(sessionPasswordHash ? { sessionPasswordHash } : {}),
     sequenceTemplate,
     ...(variableStarAmplitudeMag != null ? { variableStarAmplitudeMag } : {}),
     ...(variableStarFrameIntervalMinutes != null
@@ -1027,18 +1006,7 @@ export async function updatePendingRequestById(
   if (!email) return { error: 'Email is required' }
   if (!EMAIL_REGEX.test(email)) return { error: 'Invalid email format' }
 
-  const outputMode: 'raw_zip' | 'stacked_master' | 'none' =
-    input.outputMode === 'stacked_master'
-      ? 'stacked_master'
-      : input.outputMode === 'none'
-        ? 'none'
-        : 'raw_zip'
-  if (
-    outputMode === 'stacked_master' &&
-    normalizedFilterPlans.some((p) => p.exposureSeconds !== STACKED_MASTER_REQUIRED_EXPOSURE_SECONDS)
-  ) {
-    return { error: '600s is required for stacked master mode.' }
-  }
+  const outputMode = normalizeQueueOutputMode(input.outputMode, sequenceTemplate)
 
   const variableStarDurationOpts =
     sequenceTemplate === 'variable_star'
@@ -1091,17 +1059,6 @@ export async function updatePendingRequestById(
     if (estimatedDurationSeconds > tonightWindow.durationSeconds) {
       return { error: 'Session is too long to finish in one night. Please shorten it.' }
     }
-  }
-
-  let sessionPasswordHash = current.sessionPasswordHash
-  const nextPassword = typeof input.sessionPassword === 'string' ? input.sessionPassword.trim() : ''
-  if (nextPassword) {
-    if (nextPassword.length > 128) return { error: 'Session password must be at most 128 characters' }
-    sessionPasswordHash = await hashSessionPassword(nextPassword)
-  }
-  const ownedByMember = typeof current.userId === 'string' && current.userId.length > 0
-  if (!sessionPasswordHash && !ownedByMember) {
-    return { error: 'Session password is required' }
   }
 
   const cameraCoolingTempC =
@@ -1183,7 +1140,6 @@ export async function updatePendingRequestById(
     lastName,
     email,
     ninaSequenceJson,
-    sessionPasswordHash,
     sequenceTemplate,
     occultationEventIso: undefined,
     occultationDurationSeconds: undefined,

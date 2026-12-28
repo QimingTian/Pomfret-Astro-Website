@@ -4,7 +4,8 @@ import { runWithRequestSite } from '@/lib/imaging/run-with-request-site'
 import { authorizeImagingSession } from '@/lib/imaging-session-access'
 import { imagingCorsOptions, withImagingCors } from '@/lib/imaging-queue-auth'
 import { boardMarkDownloaded } from '@/lib/imaging-session-board'
-import { buildSignedDownloadUrl } from '@/lib/r2-session-download'
+import { imagingSessionSignalFromObjectKey } from '@/lib/imaging/output-mode'
+import { buildSignedDownloadUrl, getR2ObjectKey } from '@/lib/r2-session-download'
 
 export const runtime = 'nodejs'
 
@@ -22,10 +23,27 @@ export async function GET(request: NextRequest) {
     return withImagingCors({ ok: false as const, error: 'Missing queueId' }, 400)
   }
 
-  const providedPassword = request.headers.get('x-session-password')?.trim() || null
-  const auth = await authorizeImagingSession(request, queueId, providedPassword)
+  const auth = await authorizeImagingSession(request, queueId)
   if (!auth.ok) {
     return withImagingCors({ ok: false as const, error: auth.error }, auth.status)
+  }
+
+  const mappedKey = (await getR2ObjectKey(queueId)).trim()
+  const objectKey = file?.trim() || mappedKey
+  const sessionSignal = objectKey ? imagingSessionSignalFromObjectKey(objectKey) : null
+  if (sessionSignal) {
+    const message =
+      sessionSignal === 'frame_evaluation_failed'
+        ? 'Frame evaluation could not be completed for this session. Contact the observatory.'
+        : 'No valid frames were accepted for this session.'
+    if (responseMode === 'json') {
+      return withImagingCors({
+        ok: false as const,
+        code: sessionSignal,
+        error: message,
+      })
+    }
+    return withImagingCors({ ok: false as const, error: message }, 404)
   }
 
   const signed = await buildSignedDownloadUrl(queueId, file || undefined)

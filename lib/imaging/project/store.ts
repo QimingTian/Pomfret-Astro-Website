@@ -14,6 +14,7 @@ import { currentObservatorySiteId, scopedKvKey } from '@/lib/observatory-site-sc
 import type { ObservatorySiteId } from '@/lib/observatory-sites'
 import { snapScheduleBarEndMs, type ScheduleBarPlacement } from '@/lib/imaging-schedule-bar'
 import { getTonightScheduleStrip } from '@/lib/schedule-strip'
+import { imagingFilterKeysEqual } from '@/lib/imaging/filter-name-match'
 
 export type ProjectStatus = 'pending' | 'scheduled' | 'in_progress' | 'completed' | 'failed'
 export type ProjectNightStatus = 'planned' | 'scheduled' | 'on_hold' | 'in_progress' | 'completed' | 'failed'
@@ -53,6 +54,8 @@ export type ProjectNight = {
   /** Mosaic: panel number (1-based) for display Session {p}-{s}. */
   mosaicPanelIndex?: number
   mosaicSubIndex?: number
+  /** When set, sub-session remaining counts were updated (Accepted Raw uses graded accepted lights). */
+  framesAccountedAt?: string
 }
 
 export type ImagingProject = {
@@ -65,7 +68,7 @@ export type ImagingProject = {
   target: string
   raHours: number
   decDeg: number
-  outputMode: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode: 'raw_zip' | 'accepted_raw' | 'none'
   ditherEnabled?: boolean
   /** Target °C, or `null` for No Cooling. */
   cameraCoolingTempC?: number | null
@@ -790,7 +793,7 @@ export type CreateImagingProjectInput = {
   target: string
   raHours: number
   decDeg: number
-  outputMode: 'raw_zip' | 'stacked_master' | 'none'
+  outputMode: 'raw_zip' | 'accepted_raw' | 'none'
   ditherEnabled?: boolean
   /** Target °C, or `null` for No Cooling. */
   cameraCoolingTempC?: number | null
@@ -799,7 +802,6 @@ export type CreateImagingProjectInput = {
   firstName?: string | null
   lastName?: string | null
   email?: string | null
-  sessionPasswordHash?: string
   userId?: string
   mosaicMode?: boolean
   mosaicPanels?: MosaicPanel[]
@@ -874,7 +876,6 @@ export async function createImagingProject(input: CreateImagingProjectInput): Pr
     firstName: input.firstName ?? null,
     lastName: input.lastName ?? null,
     email: input.email ?? null,
-    ...(input.sessionPasswordHash ? { sessionPasswordHash: input.sessionPasswordHash } : {}),
     ...(input.userId ? { userId: input.userId } : {}),
     estimatedDurationSeconds: input.estimatedDurationSeconds,
     onBoard: false,
@@ -905,7 +906,7 @@ export async function applyPendingProjectQueueEdit(
     target: string
     raHours: number
     decDeg: number
-    outputMode: 'raw_zip' | 'stacked_master' | 'none'
+    outputMode: 'raw_zip' | 'accepted_raw' | 'none'
     ditherEnabled?: boolean
     cameraCoolingTempC?: number | null
     filterPlans: FilterPlanRow[]
@@ -913,7 +914,6 @@ export async function applyPendingProjectQueueEdit(
     firstName: string | null
     lastName: string | null
     email: string | null
-    sessionPasswordHash?: string
     mosaicMode?: boolean
     mosaicPanels?: MosaicPanel[]
     mosaicFilterPlansByPanel?: FilterPlanRow[][]
@@ -984,7 +984,6 @@ export async function applyPendingProjectQueueEdit(
     lastName: input.lastName,
     email: input.email,
     nights,
-    ...(input.sessionPasswordHash ? { sessionPasswordHash: input.sessionPasswordHash } : {}),
     ...(mosaicMode
       ? {
           mosaicMode: true,
@@ -1291,27 +1290,96 @@ function withTerminalScheduleBarEnd(night: ProjectNight, terminalIso: string): P
   }
 }
 
-export async function markNightCompleted(
-  projectId: string,
-  nightSubId: string
-): Promise<{ project: ImagingProject; projectCompleted: boolean } | undefined> {
-  const project = await getProjectById(projectId)
-  if (!project) return undefined
-  const night = project.nights.find((n) => n.id === nightSubId)
-  if (!night) return undefined
+export type ProjectNightFrameShot = { filterName: string; count: number }
 
-  const completedAt = new Date().toISOString()
-  const mosaicPanelIndex = night.mosaicPanelIndex
-
-  let remainingByFilter = project.remainingByFilter.map((r) => {
-    const shot = night.filterPlansTonight.find((p) => p.filterName === r.filterName)
-    if (!shot) return r
-    return {
-      ...r,
-      countRemaining: Math.max(0, r.countRemaining - shot.count),
-    }
+/** Completed Accepted Raw sub-sessions waiting for observatory grading upload. */
+export function projectHasUnaccountedAcceptedRawSubSession(
+  project: ImagingProject,
+  nightKey?: string
+): boolean {
+  if (project.outputMode !== 'accepted_raw') return false
+  return project.nights.some((n) => {
+    if (n.status !== 'completed' || n.framesAccountedAt) return false
+    if (nightKey != null && n.nightKey !== nightKey) return false
+    return true
   })
+}
+
+function remainingRowsForNightPanel(project: ImagingProject, night: ProjectNight): FilterRemainingRow[] {
+  if (
+    project.mosaicMode &&
+    project.mosaicPanels?.length &&
+    night.mosaicPanelIndex != null
+  ) {
+    const panelRem = ensureMosaicPanelRemaining(project)
+    const pi = night.mosaicPanelIndex - 1
+    return panelRem[pi] ?? project.remainingByFilter
+  }
+  return project.remainingByFilter
+}
+
+/** Map graded filter tokens to project names and cap credit per sub-session + remaining. */
+export function prepareAcceptedShotsForProjectNight(
+  project: ImagingProject,
+  night: ProjectNight,
+  shots: ProjectNightFrameShot[]
+): ProjectNightFrameShot[] {
+  const remainingRows = remainingRowsForNightPanel(project, night)
+  const out: ProjectNightFrameShot[] = []
+  for (const plan of night.filterPlansTonight) {
+    const incoming = shots
+      .filter((s) => imagingFilterKeysEqual(s.filterName, plan.filterName))
+      .reduce((sum, s) => sum + Math.max(0, Math.round(Number(s.count) || 0)), 0)
+    if (incoming <= 0) continue
+    const remRow = remainingRows.find((r) => imagingFilterKeysEqual(r.filterName, plan.filterName))
+    const remaining = remRow?.countRemaining ?? 0
+    const credited = Math.min(incoming, Math.max(0, plan.count), Math.max(0, remaining))
+    if (credited > 0) {
+      out.push({ filterName: plan.filterName, count: credited })
+    }
+  }
+  return out
+}
+
+export function applyShotCountsToProjectRemaining(
+  project: ImagingProject,
+  night: ProjectNight,
+  shots: ProjectNightFrameShot[]
+): {
+  remainingByFilter: FilterRemainingRow[]
+  mosaicRemainingByPanel?: FilterRemainingRow[][]
+} {
+  const shotByFilter = new Map<string, number>()
+  for (const row of shots) {
+    const name = row.filterName.trim()
+    if (!name) continue
+    const count = Math.max(0, Math.round(Number(row.count) || 0))
+    if (count <= 0) continue
+    shotByFilter.set(name, (shotByFilter.get(name) ?? 0) + count)
+  }
+
+  const shotForRow = (filterName: string): number => {
+    const direct = shotByFilter.get(filterName)
+    if (direct != null && direct > 0) return direct
+    for (const [key, count] of shotByFilter) {
+      if (imagingFilterKeysEqual(key, filterName)) return count
+    }
+    return 0
+  }
+
+  const subtract = (rows: FilterRemainingRow[]) =>
+    rows.map((r) => {
+      const shot = shotForRow(r.filterName)
+      if (shot <= 0) return r
+      return {
+        ...r,
+        countRemaining: Math.max(0, r.countRemaining - shot),
+      }
+    })
+
+  let remainingByFilter = subtract(project.remainingByFilter)
   let mosaicRemainingByPanel = project.mosaicRemainingByPanel
+  const mosaicPanelIndex = night.mosaicPanelIndex
 
   if (
     project.mosaicMode === true &&
@@ -1322,44 +1390,115 @@ export async function markNightCompleted(
     const panelRem = ensureMosaicPanelRemaining(project)
     const pi = mosaicPanelIndex - 1
     if (panelRem[pi]) {
-      panelRem[pi] = panelRem[pi]!.map((r) => {
-        const shot = night.filterPlansTonight.find((p) => p.filterName === r.filterName)
-        if (!shot) return r
-        return {
-          ...r,
-          countRemaining: Math.max(0, r.countRemaining - shot.count),
-        }
-      })
+      panelRem[pi] = subtract(panelRem[pi]!)
     }
     mosaicRemainingByPanel = panelRem
     remainingByFilter = sumRemainingByFilterAcrossPanels(panelRem)
   }
 
+  return { remainingByFilter, mosaicRemainingByPanel }
+}
+
+export type MarkNightCompletedResult = {
+  project: ImagingProject
+  projectCompleted: boolean
+  /** Accepted Raw: NINA ended but frame evaluation has not updated remaining counts yet. */
+  frameAccountingDeferred?: boolean
+}
+
+export async function markNightCompleted(
+  projectId: string,
+  nightSubId: string,
+  options?: { framesShotByFilter?: ProjectNightFrameShot[] }
+): Promise<MarkNightCompletedResult | undefined> {
+  const project = await getProjectById(projectId)
+  if (!project) return undefined
+  const night = project.nights.find((n) => n.id === nightSubId)
+  if (!night) return undefined
+
+  if (night.framesAccountedAt) {
+    const framesLeft = remainingFramesTotal(project)
+    return {
+      project,
+      projectCompleted: framesLeft === 0,
+      frameAccountingDeferred: false,
+    }
+  }
+
+  const completedAt = night.completedAt ?? new Date().toISOString()
+  const deferFrameAccounting =
+    project.outputMode === 'accepted_raw' && options?.framesShotByFilter == null
+
+  let remainingByFilter = project.remainingByFilter
+  let mosaicRemainingByPanel = project.mosaicRemainingByPanel
+  let framesAccountedAt: string | undefined
+
+  if (!deferFrameAccounting) {
+    const rawShots: ProjectNightFrameShot[] =
+      options?.framesShotByFilter ??
+      night.filterPlansTonight.map((p) => ({
+        filterName: p.filterName,
+        count: p.count,
+      }))
+    const shots =
+      project.outputMode === 'accepted_raw' && options?.framesShotByFilter != null
+        ? prepareAcceptedShotsForProjectNight(project, night, rawShots)
+        : rawShots
+    const applied = applyShotCountsToProjectRemaining(project, night, shots)
+    remainingByFilter = applied.remainingByFilter
+    mosaicRemainingByPanel = applied.mosaicRemainingByPanel
+    framesAccountedAt = new Date().toISOString()
+  }
+
   const nights = project.nights.map((n) =>
     n.id === nightSubId
-      ? withTerminalScheduleBarEnd({ ...n, status: 'completed' as const, completedAt }, completedAt)
+      ? withTerminalScheduleBarEnd(
+          {
+            ...n,
+            status: 'completed' as const,
+            completedAt,
+            ...(framesAccountedAt ? { framesAccountedAt } : {}),
+          },
+          completedAt
+        )
       : n
   )
 
-  const framesLeft = remainingFramesTotal({
-    ...project,
-    remainingByFilter,
-    mosaicRemainingByPanel,
-  })
-  const projectCompleted = framesLeft === 0
-  const nextRemaining = remainingByFilter
+  const framesLeft = deferFrameAccounting
+    ? remainingFramesTotal(project)
+    : remainingFramesTotal({
+        ...project,
+        remainingByFilter,
+        mosaicRemainingByPanel,
+      })
+  const projectCompleted = !deferFrameAccounting && framesLeft === 0
 
   const status: ProjectStatus = projectCompleted ? 'completed' : 'in_progress'
 
   const updated = await patchProject(projectId, {
     nights,
-    remainingByFilter: nextRemaining,
-    status,
-    ...(project.mosaicMode ? { mosaicRemainingByPanel, activePanelIndex: firstMosaicPanelWithRemaining({ ...project, mosaicRemainingByPanel }) ?? project.activePanelIndex } : {}),
-    ...(projectCompleted ? { completedAt, onBoard: false } : {}),
+    ...(deferFrameAccounting
+      ? {}
+      : {
+          remainingByFilter,
+          status,
+          ...(project.mosaicMode
+            ? {
+                mosaicRemainingByPanel,
+                activePanelIndex:
+                  firstMosaicPanelWithRemaining({ ...project, mosaicRemainingByPanel }) ??
+                  project.activePanelIndex,
+              }
+            : {}),
+          ...(projectCompleted ? { completedAt, onBoard: false } : {}),
+        }),
   })
   if (!updated) return undefined
-  return { project: updated, projectCompleted }
+  return {
+    project: updated,
+    projectCompleted,
+    frameAccountingDeferred: deferFrameAccounting,
+  }
 }
 
 export async function markNightFailed(

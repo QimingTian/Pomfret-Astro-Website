@@ -37,15 +37,6 @@ export function clientIpKey(request: NextRequest, route: string): string {
   return `${route}:${ip}`
 }
 
-/** @deprecated Use checkRateLimit */
-export function checkAuthRateLimit(key: string, limit = 20, windowMs = 15 * 60 * 1000): boolean {
-  return memoryRateLimit(key, limit, windowMs)
-}
-
-export function authRateLimitKey(request: NextRequest, route: string): string {
-  return clientIpKey(request, route)
-}
-
 export async function checkAuthRateLimitAsync(
   request: NextRequest,
   route: string,
@@ -53,13 +44,4 @@ export async function checkAuthRateLimitAsync(
   windowMs = 15 * 60 * 1000
 ): Promise<boolean> {
   return checkRateLimit(clientIpKey(request, route), limit, windowMs)
-}
-
-export async function checkSessionPasswordRateLimit(
-  request: NextRequest,
-  sessionId: string,
-  limit = 15,
-  windowMs = 15 * 60 * 1000
-): Promise<boolean> {
-  return checkRateLimit(`${clientIpKey(request, 'session-pw')}:${sessionId}`, limit, windowMs)
 }

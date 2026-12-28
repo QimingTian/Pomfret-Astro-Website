@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
     filter?: string | null
     exposureSeconds?: number
     count?: number
-    outputMode?: 'raw_zip' | 'stacked_master' | 'none'
+    outputMode?: 'raw_zip' | 'accepted_raw' | 'none'
     ditherEnabled?: boolean
     cameraCoolingTempC?: number | null
     estimatedDurationSeconds?: number

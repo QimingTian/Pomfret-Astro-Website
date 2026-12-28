@@ -313,6 +313,38 @@ test('shouldKeepExistingDeliverableTonight drops overlap when FIFO free no longe
   assert.equal(insight.plannedStartIso, null)
 })
 
+test('shouldKeepExistingDeliverableTonight drops when subs sit in cloudy hours but dawn still has clear weather', () => {
+  const now = new Date('2026-12-28T18:30:00.000Z')
+  const nightKey = getTonightScheduleStrip(now).nightKey
+  const { windowStart, windowEnd } = tonightSchedulingSpan(now)
+  const plannedStartIso = '2026-12-28T23:42:00.000Z'
+  const startMs = Date.parse(plannedStartIso)
+  const scheduledNight: ProjectNight = {
+    id: 'sub-cloudy',
+    nightIndex: 1,
+    nightKey,
+    status: 'scheduled',
+    plannedStartIso,
+    filterPlansTonight: [{ filterName: 'S', exposureSeconds: 180, count: 20 }],
+    ninaSequenceJson: '{"mock":true}',
+  }
+  const project: ImagingProject = {
+    ...mockProject(),
+    status: 'pending',
+    nights: [scheduledNight],
+    remainingByFilter: [{ filterName: 'S', exposureSeconds: 180, countRemaining: 40 }],
+  }
+  const free = [{ startMs: windowStart, endMs: windowEnd }]
+  const dawnClearMs = Date.parse('2026-12-29T06:00:00.000Z')
+  const weather = [{ startMs: dawnClearMs, endMs: dawnClearMs + 30 * 60_000 }]
+
+  assert.equal(
+    shouldKeepExistingDeliverableTonight(project, free, weather, nightKey, now),
+    false
+  )
+  assert.equal(weatherCoverageOk(weather, startMs, startMs + 3 * 3600_000), false)
+})
+
 test('shouldKeepExistingDeliverableTonight drops a scheduled sub whose window already ended', () => {
   const now = new Date('2026-05-31T04:00:00.000Z')
   const nightKey = getTonightScheduleStrip(now).nightKey

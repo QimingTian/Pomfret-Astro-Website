@@ -945,7 +945,10 @@ function hasSchedulableFreeTonight(
   return false
 }
 
-/** Keep a deliverable scheduled sub when replan is empty but weather still permits imaging (not admin-closed). */
+/**
+ * Keep tonight's scheduled subs when replan is empty but each subs still passes the same
+ * weather + FIFO checks used for a new placement (not merely “some clear hour exists tonight”).
+ */
 export function shouldKeepExistingDeliverableTonight(
   project: ImagingProject,
   freeIntervals: Array<{ startMs: number; endMs: number }>,
@@ -953,46 +956,36 @@ export function shouldKeepExistingDeliverableTonight(
   nightKey: string,
   now = new Date()
 ): boolean {
-  const existing = getDeliverableNight(project, nightKey)
-  if (!existing?.plannedStartIso) return false
-
-  const startMs = Date.parse(existing.plannedStartIso)
-  if (!Number.isFinite(startMs)) return false
-  const sky =
-    existing.mosaicPanelIndex != null
-      ? projectTargetCoordsForPanel(project, existing.mosaicPanelIndex)
-      : projectTargetCoords(project)
-  const endMs =
-    startMs +
-    tonightDurationSecondsFromPlans(existing.filterPlansTonight, {
-      startMs,
-      raHours: sky.raHours,
-      ditherEnabled: project.ditherEnabled,
-      cameraCoolingTempC: project.cameraCoolingTempC,
-    }) *
-      1000
-  if (endMs <= startMs) return false
+  const scheduledTonight = project.nights.filter(
+    (n) => n.nightKey === nightKey && n.status === 'scheduled' && n.plannedStartIso
+  )
+  if (scheduledTonight.length === 0) return false
 
   const nowMs = now.getTime()
-  /* Do not keep a slot that already ended (or is entirely in the past). */
-  if (endMs <= nowMs) return false
+  for (const existing of scheduledTonight) {
+    const startMs = Date.parse(existing.plannedStartIso!)
+    if (!Number.isFinite(startMs)) return false
+    const sky =
+      existing.mosaicPanelIndex != null
+        ? projectTargetCoordsForPanel(project, existing.mosaicPanelIndex)
+        : projectTargetCoords(project)
+    const endMs =
+      startMs +
+      tonightDurationSecondsFromPlans(existing.filterPlansTonight, {
+        startMs,
+        raHours: sky.raHours,
+        ditherEnabled: project.ditherEnabled,
+        cameraCoolingTempC: project.cameraCoolingTempC,
+      }) *
+        1000
+    if (endMs <= startMs) return false
+    if (endMs <= nowMs) return false
 
-  // Existing block must still sit inside this project's free slice (FIFO / altitude holds).
-  const stillInFree = freeIntervals.some((iv) => startMs >= iv.startMs && endMs <= iv.endMs)
-  if (!stillInFree) return false
-
-  const window = getTonightSchedulingWindow(now)
-  const windowStartMs = Math.max(nowMs, window.nauticalDuskUtc.getTime())
-  const deadlineMs = window.nauticalDawnUtc.getTime()
-  const minExpMs = minExposureMs(project)
-  const minWindowMs = minExpMs + sessionBaseOverheadMs(project, minExpMs / 1000)
-  return hasSchedulableFreeTonight(
-    freeIntervals,
-    weatherPermittedIntervals,
-    windowStartMs,
-    deadlineMs,
-    minWindowMs
-  )
+    const stillInFree = freeIntervals.some((iv) => startMs >= iv.startMs && endMs <= iv.endMs)
+    if (!stillInFree) return false
+    if (!weatherCoverageOk(weatherPermittedIntervals, startMs, endMs)) return false
+  }
+  return true
 }
 
 export function projectTonightScheduleInsight(

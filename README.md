@@ -40,6 +40,12 @@ The technical and operational documentation for the Pomfret Astro Network.
    - [All Sky Camera Control](#administration-all-sky-camera-control)
 7. [Observatory Integration](#observatory-integration)
 8. [Developer](#developer)
+   - [Developer](#developer-developer)
+   - [Platform and Data](#developer-platform-and-data)
+   - [Signed Jobs and NINA Sequences](#developer-signed-jobs-and-sequences)
+   - [NINA Agent](#developer-nina-agent)
+   - [Frame Evaluation (Accepted Raw)](#developer-frame-evaluation)
+   - [Testing and Deployment](#developer-testing-and-deployment)
 
 ---
 
@@ -423,16 +429,202 @@ A site is ready for this work when it has a Windows computer that can run NINA a
 
 ## Chapter 8. Developer
 
-This chapter describes the software that runs PAN. The operating rules are in the earlier chapters. Scheduling is in Chapter 3. Administration is in Chapter 6.
+Technical architecture: platform services, signed NINA jobs, the Windows agent, Accepted Raw frame evaluation, and how to ship changes safely.
 
-This chapter describes the software that runs PAN. The operating rules are in the earlier chapters. Scheduling is in Chapter 3. Administration is in Chapter 6. The all-sky camera is in Chapter 5.
+<a id="developer-developer"></a>
 
-The public application is a Next.js 14 site written in React and TypeScript and deployed on Vercel. The dashboard pages cover About, Weather, Plan, Remote, Account, and the administrator panels. The HTTP routes under the application serve authentication, the imaging queue, sequence delivery, progress, weather, and administration. Site identity travels with each site-scoped request, through the selected site, so weather, queues, and clocks follow the observatory the request names. That site model is in Chapter 2.
+### Developer
 
-Live imaging state is kept in the hosted Redis store, including the queue, projects, the session board, and the audit log. Accounts, memberships, and site policies live in Postgres, on Neon. Session archives and previews live in Cloudflare R2, under a prefix for each observatory. Member sign-in uses a session cookie. The observatory agent uses its own credential and signs in as the observatory. Download, progress, edit, and delete of a submitted session are allowed for the member who submitted it and for an administrator of that site. Those observer actions are in Section 4d, Section 4f, and Section 4g.
+_Technical architecture for engineers: where decisions run, how data is stored, and how the observatory software talks to the platform._
 
-On the observatory Windows computer, NINA owns the mount, camera, filter wheel, and related devices. The local agent polls the platform. When the delivery gates pass, the platform sends a signed job containing the parameters of the run. The finished NINA sequence is not sent from the platform. The observatory computer keeps the NINA templates and builds the sequence locally from those parameters. A job whose signature does not match is refused and is not loaded into NINA. The agent then loads the sequence it built. After NINA exits, the agent post-processes the session: Raw and Accepted Raw paths zip and upload lights as described in Section 4g; Accepted Raw also runs the bundled frame-evaluation module, reports accepted counts per filter for project progress, and on startup installs any missing Python packages that module needs. While the sequence runs, NINA posts progress back to the platform. The templates cover classic deep-sky imaging, including the multi-filter form, variable-star imaging, exoplanet imaging, emergency stop, and the end of the night. The platform decides whether a job may be released. The local computer checks the signature and builds the sequence. It does not make a second weather or roof decision on a job that has already been released. People at the observatory can still operate the telescope locally, outside PAN. The NINA plugin reports mount pointing and the safety monitor back to the platform. Remote shows the safety monitor reading while it is fresh, and hides that row when the reading is missing or older than 15 seconds. The all-sky camera, where a site has one, runs separately on a Raspberry Pi. For details, see Chapter 5.
 
-The scheduling engine, the weather gates, the moon rule, and the delivery checks live on the platform. The agent builds and runs the job the platform releases, and Emergency STOP is decided on the platform. A website deployment updates the platform. The Windows agent, the NINA plugin, and the Raspberry Pi service are updated on their own. When the contract between the platform and the agent changes, the observatory software is updated before the next unattended night. How a new site receives that software is in Chapter 7.
+Earlier chapters describe what PAN does for members and operators. This chapter describes how it is built. Product rules for scheduling live in Chapter 3; administration in Chapter 6; the all-sky stack in Chapter 5; onboarding a new dome in Chapter 7.
 
-Development of the website can be done on an ordinary workstation. Changes to scheduling, site scoping, and weather gates should be covered by the existing automated tests before they are deployed. Agent work needs a Windows environment that can talk to NINA. Secrets stay in the hosted environment and on the observatory hosts.
+Two runtimes cooperate. The hosted web application (Next.js on Vercel) owns site-scoped HTTP APIs, scheduling, weather gates, delivery decisions, and member state. The observatory Windows host runs NINA, the polling agent, optional frame evaluation, and uploads to object storage. A Vercel deploy never upgrades the agent—when the job contract or grading behavior changes, update observatory files before the next unattended night.
+
+### Topics in this chapter
+
+
+- Platform and data — stores, site scoping, what lives where
+- Signed jobs and NINA sequences — job envelope version 7, HMAC, local templates
+- NINA agent — poll loop, session lifecycle, uploads, failure sentinels
+- Frame evaluation (Accepted Raw) — metrics, graders, agent integration
+- Testing and deployment — what to run before you ship
+
+
+<a id="developer-platform-and-data"></a>
+
+### Platform and Data
+
+_Next.js services, Redis hot state, Postgres policies, and R2 archives keyed by observatory._
+
+
+The public app is Next.js 14 with React and TypeScript. Dashboard routes cover Weather, Plan, Remote, Account, and administrator tools. Imaging logic under the application API layer reads and writes site-scoped keys so Pomfret and Cygnus cannot cross-contaminate queues or clocks.
+
+### Site identity on every request
+
+
+Browsers and the agent identify the observatory with the site query parameter, the X-Observatory-Site header, or a site cookie. Server helpers resolve that into coordinates, timezone, Redis namespaces, and R2 prefixes. Missing site context must not silently default to the wrong dome in new code—Pomfret still has legacy unprefixed Redis keys; other sites use site-prefixed keys.
+
+### Two speeds of storage
+
+
+- Redis (Upstash) — queue rows, project nights, session board, audit trail, NINA delivery state, and other night-hot imaging data
+- Postgres (Neon) — accounts, memberships, site access policy, scheduling customization, and other durable policy
+- Cloudflare R2 — session ZIPs, previews, gallery objects under a per-site prefix; the agent uploads with site-scoped credentials from the observatory host
+
+
+Members authenticate with an HTTP-only session cookie. The agent authenticates with IMAGING_QUEUE_SECRET on imaging routes (same secret family the server uses to sign jobs). Those are separate trust domains from human login.
+
+### Scheduling and delivery stay server-side
+
+
+Reconcile, tonight weather prediction, moon and altitude gates, and the final delivery check before a job is offered all execute on the platform. The agent does not re-decide weather or roof policy for a job that has already been released; it builds, runs, grades, and uploads.
+
+
+<a id="developer-signed-jobs-and-sequences"></a>
+
+### Signed Jobs and NINA Sequences
+
+_The server ships a PomfretAstroJob JSON envelope; the observatory verifies HMAC and materializes NINA sequence JSON from frozen templates._
+
+
+PAN does not push a finished NINA sequence from the cloud. The poll endpoint returns JSON wrapping PomfretAstroJob: kind pomfret-nina-job, version 7, command (run, estop, or end_night), queueId, siteId, issuedAt, and command-specific fields. Run jobs carry params (target, filters, exposures, output mode, project metadata, and template-specific options). ESTOP and end-night carry Discord text and triggers for the template builders.
+
+### Signing and verification
+
+
+When IMAGING_QUEUE_SECRET is set on the server, the platform signs the job object with HMAC-SHA256 over a stable JSON serialization (sorted object keys, deterministic arrays). The signature field is excluded from the signed payload. The agent and nina_sequence_builder verify with the same secret before materialize_job runs; a mismatch aborts load so a tampered or stale envelope never reaches NINA.
+
+> **Note:** If the secret is unset in a dev environment, signing is skipped on both sides—production must always sign.
+
+
+### Materialization
+
+
+materialize_poll_payload parses the poll response. When it sees PomfretAstroJob, it verifies (if configured), then build_run_sequence, build_estop_sequence, or build_end_night_sequence fills frozen files under observatory/nina_templates/ (classic DSO including multi-filter, variable star, exoplanet, emergency stop, end night). HTTP basic credentials for NINA progress callbacks may be embedded from the job or from server env when serializing the job.
+
+### Fingerprint and duplicate suppression
+
+
+After materialization the agent hashes sequence bytes to avoid relaunching identical JSON on every poll. Job fingerprints also tie R2 folder names when the sequence JSON lacks an explicit session id. When the platform and agent job version diverge, upgrade both sides—version is part of the contract.
+
+
+<a id="developer-nina-agent"></a>
+
+### NINA Agent
+
+_Windows polling service: reconcile hook, adaptive poll interval, NINA subprocess, post-session zip/R2 upload, and progress streaming._
+
+
+observatory/nina_agent.py runs beside NINA on the observatory PC. It scopes every HTTPS call with OBSERVATORY_SITE_ID (query site= and X-Observatory-Site). Core URLs include the nina-sequence poll route and reconcile-queue-schedule so the platform can place work before the agent asks for it.
+
+### Poll cadence and daylight idle
+
+
+agent_poll_schedule shortens the interval during the observatory night and lengthens it in daylight so idle domes do not hammer the API. The agent may trigger reconcile when configured, then GET nina-sequence. ESTOP jobs preempt ordinary delivery; while NINA runs imaging, the main poll loop pauses and a tighter ESTOP poll can inject an interrupt sequence.
+
+### Run lifecycle
+
+
+1. Receive bytes from poll; if PomfretAstroJob, verify signature and write materialized sequence JSON
+2. Launch NINA against that sequence (local paths in the agent CONFIG section)
+3. While NINA runs: optional live previews for variable-star output modes; pulse running state to the platform
+4. On exit: detect new FITS under the session output root, hand off to a background post-processing thread
+
+
+### Output modes after NINA
+
+
+- none — no upload (variable star / exoplanet paths that only stream progress)
+- raw — zip all new light FITS and upload to R2, then report keys to session-files API
+- accepted_raw — run frame evaluation first; only accepted lights go into the ZIP (see Frame Evaluation)
+
+
+Upload uses boto3 with R2_* environment variables. The agent reports uploaded object keys and, for Accepted Raw, acceptedFramesByFilter counts so project remaining frames decrement on the platform.
+
+### Accepted Raw failure sentinels
+
+
+If grading dependencies are missing or grading throws, the agent uploads pomfret-frame-evaluation-failed.json instead of falling back to a full raw zip. If every light is rejected or suspect, it uploads a zero-valid-frames sentinel. Remote surfaces these to the member; operators should treat them as observatory-side actions, not as scheduling bugs.
+
+### Frame-evaluation bootstrap
+
+
+On startup the agent probes imports for pan_frame_eval.session_grader. Missing numpy, astropy, scipy, or photutils triggers a one-time pip install (pinned specs in the agent). The pan_frame_eval package must sit in observatory/pan_frame_eval next to the agent. Accepted Raw sessions retry bootstrap if the first import failed earlier in the process.
+
+#### Related observatory software
+
+
+- nina_sequence_builder.py — job verify + template merge
+- nina_templates/ — frozen NINA JSON skeletons
+- NINA plugin (MountTelemetry) — mount pointing and safety monitor samples to the platform
+- camera_service.py on Raspberry Pi — all-sky stream and ASC inference (Chapter 5)
+
+
+<a id="developer-frame-evaluation"></a>
+
+### Frame Evaluation (Accepted Raw)
+
+_On-site FITS quality grading: per-frame metrics, session batch rules, and what the agent uploads when output mode is Accepted Raw._
+
+
+Accepted Raw is a DSO/project output mode (Chapter 4). After NINA finishes, the agent grades every new light-frame FITS before zipping. Only frames that pass session grading are archived and counted toward project progress. Variable-star and exoplanet modes do not use this path today.
+
+### Package layout
+
+
+observatory/pan_frame_eval is a small Python package copied with the agent. Production grading uses session_grader.grade_light_paths. A separate RollingGrader in grader.py implements sigma rules against recent accepted frames (Target Scheduler–style) and is exposed via CLI for experiments—not the path the agent calls after each session.
+
+### Per-frame metrics
+
+
+analyze_light_frame loads the 2-D FITS data, takes a central crop (default 65% of the field), optionally bins for speed, estimates background with sigma clipping, and runs DAOStarFinder-based detection (photutils). For up to 40 stars it computes half-flux radius (HFR) and eccentricity. FrameMetrics records star_count, median_hfr, median_eccentricity, background_median, background_std, and analysis_scale.
+
+### Grouping and filename contract
+
+
+grade_light_paths groups frames by filter name and exposure parsed from NINA-style filenames (pattern _Filter_+RA_Dec_300s_ in the basename). Each group is graded independently so mixed filter runs stay isolated.
+
+### Short night versus long night
+
+
+Groups with at most 14 frames use short_night rules: absolute eccentricity limits, HFR and star-count ratios against a reference pool, background ratios, and optional split when backgrounds form a bright tail (clouds) versus a darker cluster. Groups with more frames use long_night rules: session medians and MAD-based robust sigmas for HFR, stars, background, and eccentricity, with separate reject and suspect thresholds.
+
+A frame marked rejected or suspect is excluded from the upload ZIP. The agent logs counts and sends accepted counts per filter to the platform. Long-night suspect frames (below hard reject but above suspect ratio) are also withheld from the ZIP—members see fewer frames than NINA acquired by design.
+
+### Operator-facing outcomes
+
+
+- Some lights accepted — ZIP contains accepted subset; project counters use acceptedFramesByFilter
+- All lights rejected — zero-valid sentinel; no ZIP of lights
+- Grading could not run — frame-evaluation-failed sentinel; contact observatory (dependencies or corrupt FITS)
+
+
+> **Note:** Tuning grader thresholds is observatory-side configuration in SessionGraderConfig and GraderConfig defaults; changing them requires redeploying pan_frame_eval on the Windows host and communicating behavior to members.
+
+
+<a id="developer-testing-and-deployment"></a>
+
+### Testing and Deployment
+
+_Automated regression on the web app and separate rollout for observatory binaries._
+
+
+Web changes: Node 20, npm ci, npm run test:types, npm test, npm run build. Tests cover weather gates, planner edge cases, FIFO yield, site catalog rules, and documentation catalog integrity (including README sync with handbook.ts). Avoid pointing local tests at production Redis unless a script explicitly scopes to fixtures.
+
+### Handbook and README
+
+
+Product documentation is authored in lib/documentation/content/handbook.ts (and the Developer pages in developer.ts, merged into the handbook). After prose changes, run npm run docs:readme so GitHub README stays identical to the rendered handbook.
+
+### Shipping order when contracts change
+
+
+1. Bump NINA_AGENT_JOB_VERSION only when job shape or signing payload changes; update agent-job.ts and nina_sequence_builder.py together
+2. Deploy Vercel production (npm run deploy) after tests pass
+3. Copy updated observatory files (agent, pan_frame_eval, templates, plugin) to each dome and restart the agent service
+4. Smoke-test poll, signature verify, and one short Accepted Raw session before a long project night
+
+
+Version tags and GitHub Releases are operator communications—shipping main to Vercel without a release is valid for small fixes when behavior is unchanged for the agent.

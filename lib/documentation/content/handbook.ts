@@ -1,5 +1,6 @@
 import type { DocsPageDef } from '@/lib/documentation/content-types'
 import type { DocsSectionId } from '@/lib/documentation/catalog-meta'
+import { DEVELOPER_PAGES } from '@/lib/documentation/content/developer'
 
 export const HANDBOOK_SECTIONS: Array<{
   id: DocsSectionId
@@ -772,48 +773,12 @@ export const HANDBOOK_SECTIONS: Array<{
     ]
   },
   {
-    "id": "developer",
-    "title": "Developer",
-    "description": "This chapter describes the software that runs PAN. The operating rules are in the earlier chapters. Scheduling is in Chapter 3. Administration is in Chapter 6.",
-    "pages": [
-      {
-        "slug": "developer",
-        "title": "Developer",
-        "summary": "This chapter describes the software that runs PAN. The operating rules are in the earlier chapters. Scheduling is in Chapter 3. Administration is in Chapter 6. The all-sky camera.",
-        "kind": "explanation",
-        "status": "available",
-        "keywords": [
-          "Developer"
-        ],
-        "blocks": [
-          {
-            "type": "p",
-            "text": "This chapter describes the software that runs PAN. The operating rules are in the earlier chapters. Scheduling is in Chapter 3. Administration is in Chapter 6. The all-sky camera is in Chapter 5."
-          },
-          {
-            "type": "p",
-            "text": "The public application is a Next.js 14 site written in React and TypeScript and deployed on Vercel. The dashboard pages cover About, Weather, Plan, Remote, Account, and the administrator panels. The HTTP routes under the application serve authentication, the imaging queue, sequence delivery, progress, weather, and administration. Site identity travels with each site-scoped request, through the selected site, so weather, queues, and clocks follow the observatory the request names. That site model is in Chapter 2."
-          },
-          {
-            "type": "p",
-            "text": "Live imaging state is kept in the hosted Redis store, including the queue, projects, the session board, and the audit log. Accounts, memberships, and site policies live in Postgres, on Neon. Session archives and previews live in Cloudflare R2, under a prefix for each observatory. Member sign-in uses a session cookie. The observatory agent uses its own credential and signs in as the observatory. Download, progress, edit, and delete of a submitted session are allowed for the member who submitted it and for an administrator of that site. Those observer actions are in Section 4d, Section 4f, and Section 4g."
-          },
-          {
-            "type": "p",
-            "text": "On the observatory Windows computer, NINA owns the mount, camera, filter wheel, and related devices. The local agent polls the platform. When the delivery gates pass, the platform sends a signed job containing the parameters of the run. The finished NINA sequence is not sent from the platform. The observatory computer keeps the NINA templates and builds the sequence locally from those parameters. A job whose signature does not match is refused and is not loaded into NINA. The agent then loads the sequence it built. After NINA exits, the agent post-processes the session: Raw and Accepted Raw paths zip and upload lights as described in Section 4g; Accepted Raw also runs the bundled frame-evaluation module, reports accepted counts per filter for project progress, and on startup installs any missing Python packages that module needs. While the sequence runs, NINA posts progress back to the platform. The templates cover classic deep-sky imaging, including the multi-filter form, variable-star imaging, exoplanet imaging, emergency stop, and the end of the night. The platform decides whether a job may be released. The local computer checks the signature and builds the sequence. It does not make a second weather or roof decision on a job that has already been released. People at the observatory can still operate the telescope locally, outside PAN. The NINA plugin reports mount pointing and the safety monitor back to the platform. Remote shows the safety monitor reading while it is fresh, and hides that row when the reading is missing or older than 15 seconds. The all-sky camera, where a site has one, runs separately on a Raspberry Pi. For details, see Chapter 5."
-          },
-          {
-            "type": "p",
-            "text": "The scheduling engine, the weather gates, the moon rule, and the delivery checks live on the platform. The agent builds and runs the job the platform releases, and Emergency STOP is decided on the platform. A website deployment updates the platform. The Windows agent, the NINA plugin, and the Raspberry Pi service are updated on their own. When the contract between the platform and the agent changes, the observatory software is updated before the next unattended night. How a new site receives that software is in Chapter 7."
-          },
-          {
-            "type": "p",
-            "text": "Development of the website can be done on an ordinary workstation. Changes to scheduling, site scoping, and weather gates should be covered by the existing automated tests before they are deployed. Agent work needs a Windows environment that can talk to NINA. Secrets stay in the hosted environment and on the observatory hosts."
-          }
-        ]
-      }
-    ]
-  }
+    id: 'developer',
+    title: 'Developer',
+    description:
+      'Technical architecture: platform services, signed NINA jobs, the Windows agent, Accepted Raw frame evaluation, and how to ship changes safely.',
+    pages: DEVELOPER_PAGES,
+  },
 ] as Array<{
   id: DocsSectionId
   title: string

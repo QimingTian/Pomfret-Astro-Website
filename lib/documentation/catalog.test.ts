@@ -35,6 +35,14 @@ describe('documentation catalog', () => {
     }
   })
 
+  it('developer chapter has technical subpages including frame evaluation', () => {
+    const dev = DOCS_SECTIONS.find((s) => s.id === 'developer')
+    assert.ok(dev)
+    assert.ok(dev.pages.length >= 5)
+    assert.ok(dev.pages.some((p) => p.slug === 'nina-agent'))
+    assert.ok(dev.pages.some((p) => p.slug === 'frame-evaluation'))
+  })
+
   it('shows overview as a single chapter link like network and scheduling', () => {
     const overview = DOCS_SECTIONS.find((s) => s.id === 'overview')
     assert.ok(overview)
@@ -59,7 +67,7 @@ describe('documentation catalog', () => {
     assert.ok(hits.every((hit) => hit.snippet.toLowerCase().includes('moon')))
     assert.ok(hits.some((hit) => hit.location.includes('Automatic Scheduling')))
     assert.equal(searchDocsCatalog('').length, 0)
-    assert.equal(flattenDocsPages().length, 26)
+    assert.equal(flattenDocsPages().length, 31)
   })
 
   it('returns the matching sentence and the handbook location', () => {

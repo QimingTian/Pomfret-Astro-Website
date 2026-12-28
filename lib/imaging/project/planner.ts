@@ -1331,7 +1331,7 @@ function reusePublishedSubStarts(
       .filter((n) => n.nightKey === nightKey && (n.status === 'scheduled' || n.status === 'planned'))
       .map((n) => [n.nightIndex, n] as const)
   )
-  const publishedByOrder = [...publishedByNightIndex.values()].sort((a, b) => {
+  const publishedByOrder = Array.from(publishedByNightIndex.values()).sort((a, b) => {
     const ta = Date.parse(a.plannedStartIso ?? '')
     const tb = Date.parse(b.plannedStartIso ?? '')
     if (Number.isFinite(ta) && Number.isFinite(tb)) return ta - tb

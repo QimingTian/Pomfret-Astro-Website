@@ -714,8 +714,6 @@ def validate_config() -> None:
             "R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET "
             "(same values as Vercel) — do not commit secrets into this file."
         )
-    if SIRIL_ENABLED and not Path(SIRIL_CALIBRATION_DIR).exists():
-        raise ValueError(f"SIRIL_CALIBRATION_DIR not found: {SIRIL_CALIBRATION_DIR}")
     if PDU_ENABLED and not pdu_configured():
         log(
             "PDU_ENABLED is True but PDU_USER / PDU_PASSWORD are missing; "

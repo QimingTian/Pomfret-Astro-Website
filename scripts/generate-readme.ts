@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { renderHandbookMarkdown } from '../lib/documentation/render-markdown.ts'
+import { renderHandbookMarkdown } from '../lib/documentation/render-markdown'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const readmePath = path.join(root, 'README.md')

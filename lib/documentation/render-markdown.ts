@@ -31,6 +31,11 @@ function renderBlock(block: DocsContentBlock): string {
   }
 }
 
+function firstParagraphText(blocks: DocsContentBlock[]): string | undefined {
+  const block = blocks.find((b) => b.type === 'p')
+  return block?.type === 'p' ? block.text : undefined
+}
+
 function renderPage(page: DocsPageDef): string {
   const lines: string[] = []
   if (page.status === 'planned') {
@@ -83,7 +88,7 @@ export function renderHandbookMarkdown(): string {
         section.pages.length > 1 || page.title !== section.title
       if (showPageHeading) {
         lines.push(`<a id="${section.id}-${page.slug}"></a>\n\n### ${page.title}\n`)
-        if (page.summary && page.summary !== page.blocks[0]?.text) {
+        if (page.summary && page.summary !== firstParagraphText(page.blocks)) {
           lines.push(`_${page.summary}_\n\n`)
         }
       }

@@ -168,13 +168,28 @@ test('dsoSessionOverheadSeconds adds flip when provisional block crosses meridia
 })
 
 test('variableStarSessionOverheadSeconds: no start → 30 min base only', () => {
-  assert.equal(variableStarSessionOverheadSeconds(), VARIABLE_STAR_SESSION_OVERHEAD_SEC)
+  assert.equal(
+    variableStarSessionOverheadSeconds({ cameraCoolingTempC: null }),
+    VARIABLE_STAR_SESSION_OVERHEAD_SEC
+  )
 })
 
 test('variableStarSessionDurationSeconds: 1 h block + base overhead', () => {
   assert.equal(
-    variableStarSessionDurationSeconds({ blockHours: 1 }),
+    variableStarSessionDurationSeconds({ blockHours: 1, cameraCoolingTempC: null }),
     3600 + VARIABLE_STAR_SESSION_OVERHEAD_SEC
+  )
+})
+
+test('variableStarSessionDurationSeconds adds cooling unless No Cooling', () => {
+  const cooled = variableStarSessionDurationSeconds({ blockHours: 1, cameraCoolingTempC: -10 })
+  const zero = variableStarSessionDurationSeconds({ blockHours: 1, cameraCoolingTempC: 0 })
+  const none = variableStarSessionDurationSeconds({ blockHours: 1, cameraCoolingTempC: null })
+  assert.equal(cooled - none, DSO_COOLING_OVERHEAD_SEC)
+  assert.equal(zero, cooled)
+  assert.equal(
+    variableStarSessionDurationSeconds({ blockHours: 1 }),
+    cooled
   )
 })
 
@@ -192,7 +207,12 @@ test('variableStarSessionOverheadSeconds adds flip when block crosses meridian',
   assert.ok(transitMs != null)
   const startMs = transitMs! - 20 * 60_000
   const blockSec = 2 * 3600
-  const overhead = variableStarSessionOverheadSeconds({ raHours, startMs, blockSeconds: blockSec })
+  const overhead = variableStarSessionOverheadSeconds({
+    raHours,
+    startMs,
+    blockSeconds: blockSec,
+    cameraCoolingTempC: null,
+  })
   assert.equal(overhead, VARIABLE_STAR_SESSION_OVERHEAD_SEC + VARIABLE_STAR_MERIDIAN_FLIP_OVERHEAD_SEC)
 })
 
@@ -209,6 +229,22 @@ test('variableStarBlockHoursFromTotalSeconds reverses client total with meridian
   }
   assert.ok(transitMs != null)
   const startMs = transitMs! - 20 * 60_000
-  const total = variableStarSessionDurationSeconds({ blockHours: 2, raHours, startMs })
-  assert.equal(variableStarBlockHoursFromTotalSeconds(total, { raHours, startMs }), 2)
+  const total = variableStarSessionDurationSeconds({
+    blockHours: 2,
+    raHours,
+    startMs,
+    cameraCoolingTempC: null,
+  })
+  assert.equal(
+    variableStarBlockHoursFromTotalSeconds(total, { raHours, startMs, cameraCoolingTempC: null }),
+    2
+  )
+})
+
+test('variableStarBlockHoursFromTotalSeconds still reads a pre-cooling total', () => {
+  const legacy = variableStarSessionDurationSeconds({ blockHours: 1.5, cameraCoolingTempC: null })
+  assert.equal(
+    variableStarBlockHoursFromTotalSeconds(legacy, { cameraCoolingTempC: -10 }),
+    1.5
+  )
 })

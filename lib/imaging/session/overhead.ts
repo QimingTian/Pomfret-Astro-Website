@@ -56,10 +56,15 @@ export type VariableStarOverheadInput = {
   startMs?: number
   /** Imaging block seconds (N × 0.5 h). Used with startMs for meridian detection. */
   blockSeconds?: number
+  /**
+   * Target °C (+{@link DSO_COOLING_OVERHEAD_SEC}), or `null` for No Cooling (no add-on).
+   * `undefined` keeps the cooled-session overhead, matching DSO.
+   */
+  cameraCoolingTempC?: number | null
 }
 
 export function variableStarSessionOverheadSeconds(input: VariableStarOverheadInput = {}): number {
-  const base = VARIABLE_STAR_SESSION_OVERHEAD_SEC
+  const base = VARIABLE_STAR_SESSION_OVERHEAD_SEC + dsoCoolingOverheadSeconds(input.cameraCoolingTempC)
   const blockSec =
     input.blockSeconds != null && Number.isFinite(input.blockSeconds)
       ? Math.max(0, input.blockSeconds)
@@ -85,6 +90,7 @@ export function variableStarSessionDurationSeconds(input: {
   blockHours: number
   raHours?: number
   startMs?: number
+  cameraCoolingTempC?: number | null
 }): number {
   const blockSec = Math.max(0, input.blockHours) * 3600
   return (
@@ -93,24 +99,47 @@ export function variableStarSessionDurationSeconds(input: {
       raHours: input.raHours,
       startMs: input.startMs,
       blockSeconds: blockSec,
+      cameraCoolingTempC: input.cameraCoolingTempC,
     })
   )
+}
+
+function variableStarBlockHoursMatchingTotal(
+  totalSec: number,
+  opts: { raHours?: number; startMs?: number; cameraCoolingTempC?: number | null }
+): number | null {
+  for (let halves = 1; halves <= 48; halves += 1) {
+    const blockHours = halves * 0.5
+    const expected = variableStarSessionDurationSeconds({
+      blockHours,
+      raHours: opts.raHours,
+      startMs: opts.startMs,
+      cameraCoolingTempC: opts.cameraCoolingTempC,
+    })
+    if (Math.abs(totalSec - expected) <= 1) return blockHours
+  }
+  return null
 }
 
 /** Reverse client total duration → block hours when it matches a valid ladder step. */
 export function variableStarBlockHoursFromTotalSeconds(
   totalSec: number,
-  opts?: { raHours?: number; startMs?: number }
+  opts?: { raHours?: number; startMs?: number; cameraCoolingTempC?: number | null }
 ): number | null {
   if (!Number.isFinite(totalSec) || totalSec <= 0) return null
-  for (let halves = 1; halves <= 48; halves += 1) {
-    const blockHours = halves * 0.5
-    const expected = variableStarSessionDurationSeconds({
-      blockHours,
+  const matched = variableStarBlockHoursMatchingTotal(totalSec, {
+    raHours: opts?.raHours,
+    startMs: opts?.startMs,
+    cameraCoolingTempC: opts?.cameraCoolingTempC,
+  })
+  if (matched != null) return matched
+  // Sessions stored before variable-star estimates included the cooling allowance.
+  if (opts?.cameraCoolingTempC !== null) {
+    return variableStarBlockHoursMatchingTotal(totalSec, {
       raHours: opts?.raHours,
       startMs: opts?.startMs,
+      cameraCoolingTempC: null,
     })
-    if (Math.abs(totalSec - expected) <= 1) return blockHours
   }
   return null
 }

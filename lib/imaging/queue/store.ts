@@ -156,7 +156,7 @@ export {
 
 function variableStarDurationFromClientEstimate(
   inputEst: unknown,
-  opts?: { raHours?: number; startMs?: number }
+  opts?: { raHours?: number; startMs?: number; cameraCoolingTempC?: number | null }
 ): { ok: true; seconds: number } | { ok: false } {
   if (typeof inputEst !== 'number' || !Number.isFinite(inputEst)) return { ok: false }
   const est = Math.round(inputEst)
@@ -166,9 +166,20 @@ function variableStarDurationFromClientEstimate(
     blockHours,
     raHours: opts?.raHours,
     startMs: opts?.startMs,
+    cameraCoolingTempC: opts?.cameraCoolingTempC,
   })
-  if (Math.abs(est - expected) > 1) return { ok: false }
-  return { ok: true, seconds: expected }
+  if (Math.abs(est - expected) <= 1) return { ok: true, seconds: expected }
+  // Older clients sent totals that omitted the cooling allowance. Keep the block, store the current total.
+  const legacy = variableStarSessionDurationSeconds({
+    blockHours,
+    raHours: opts?.raHours,
+    startMs: opts?.startMs,
+    cameraCoolingTempC: null,
+  })
+  if (opts?.cameraCoolingTempC !== null && Math.abs(est - legacy) <= 1) {
+    return { ok: true, seconds: expected }
+  }
+  return { ok: false }
 }
 
 function normalizeVariableStarAmplitudeMag(input: unknown): number | null | undefined {
@@ -746,6 +757,7 @@ export async function createRequest(input: CreateImagingInput): Promise<ImagingR
       ? {
           raHours,
           startMs: getTonightSchedulingWindow(new Date()).nauticalDuskUtc.getTime(),
+          cameraCoolingTempC: input.cameraCoolingTempC,
         }
       : undefined
   const estimatedDurationSeconds =
@@ -1033,6 +1045,10 @@ export async function updatePendingRequestById(
       ? {
           raHours,
           startMs: getTonightSchedulingWindow(new Date()).nauticalDuskUtc.getTime(),
+          cameraCoolingTempC:
+            input.cameraCoolingTempC !== undefined
+              ? input.cameraCoolingTempC
+              : current.cameraCoolingTempC,
         }
       : undefined
   const estimatedDurationSeconds =

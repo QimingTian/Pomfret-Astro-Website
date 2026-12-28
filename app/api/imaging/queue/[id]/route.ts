@@ -24,7 +24,12 @@ import {
   type CreateImagingInput,
   type ImagingRequestStatus,
 } from '@/lib/imaging-queue-store'
-import { applyPendingProjectQueueEdit, deleteProjectById, getProjectById } from '@/lib/imaging-project-store'
+import {
+  applyPendingProjectQueueEdit,
+  createImagingProject,
+  deleteProjectById,
+  getProjectById,
+} from '@/lib/imaging-project-store'
 import {
   buildFreeIntervalsForProjectPlacement,
   planAndScheduleProjectTonight,
@@ -249,7 +254,8 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
   }
 
   if (updated.projectMode && updated.filterPlans?.length) {
-    const projectSync = await applyPendingProjectQueueEdit(id, {
+    const existingProject = await getProjectById(id)
+    const projectEdit = {
       target: updated.target,
       raHours: updated.raHours!,
       decDeg: updated.decDeg!,
@@ -273,7 +279,15 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
               : {}),
           }
         : { mosaicMode: false }),
-    })
+    }
+    // A normal DSO row has no project record yet. Editing it into Project Mode must create one.
+    const projectSync = existingProject
+      ? await applyPendingProjectQueueEdit(id, projectEdit)
+      : await createImagingProject({
+          id,
+          ...projectEdit,
+          ...(updated.userId ? { userId: updated.userId } : {}),
+        })
     if ('error' in projectSync) {
       return withImagingCors({ ok: false as const, error: projectSync.error }, 400)
     }

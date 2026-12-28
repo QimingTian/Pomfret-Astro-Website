@@ -1773,6 +1773,7 @@ export default function RemotePage() {
         blockHours: variableStarBlockHours,
         raHours: variableStarDurationPick.raHours,
         startMs: nauticalDuskUtc.getTime(),
+        cameraCoolingTempC,
       })
     )
   }, [
@@ -1781,6 +1782,7 @@ export default function RemotePage() {
     variableStarDurationUserSelected,
     variableStarBlockHours,
     scheduleNowMs,
+    cameraCoolingTempC,
   ])
 
   useEffect(() => {
@@ -2841,6 +2843,7 @@ export default function RemotePage() {
                 blockHours: variableStarBlockHours,
                 raHours: vsPick.raHours,
                 startMs: nauticalDuskUtc.getTime(),
+                cameraCoolingTempC,
               })
             )
           : mosaicFilterPlansByPanel
@@ -3230,6 +3233,7 @@ export default function RemotePage() {
         const blockH = variableStarBlockHoursFromTotalSeconds(est, {
           raHours,
           startMs: nauticalDuskUtc.getTime(),
+          cameraCoolingTempC: item.cameraCoolingTempC,
         })
         setVariableStarBlockHours(blockH != null && blockH >= 0.5 ? blockH : 1)
       } else {

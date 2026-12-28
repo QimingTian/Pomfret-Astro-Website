@@ -1361,7 +1361,7 @@ export function applyShotCountsToProjectRemaining(
   const shotForRow = (filterName: string): number => {
     const direct = shotByFilter.get(filterName)
     if (direct != null && direct > 0) return direct
-    for (const [key, count] of shotByFilter) {
+    for (const [key, count] of Array.from(shotByFilter.entries())) {
       if (imagingFilterKeysEqual(key, filterName)) return count
     }
     return 0

@@ -123,7 +123,7 @@ export const HANDBOOK_SECTIONS: Array<{
           },
           {
             "type": "p",
-            "text": "A scheduled start is a plan. Delivery checks the same night again when the time arrives. Weather can worsen, a closed window can appear, Emergency STOP can be engaged, or the agent can be offline. Any of those conditions can keep a previously scheduled session from being sent to NINA. Closed windows are in Section 6c. Emergency STOP is in Section 6b. The weather page an observer reads is in Section 4b."
+            "text": "A scheduled start is a plan. Delivery checks the same night again when the time arrives. Weather can worsen, a closed window can appear, Emergency STOP can be engaged, or the agent can be offline. Any of those conditions can keep a previously scheduled session from being sent to NINA. If the weather forecast cannot be read, or the forecast is incomplete, delivery is refused. If the all-sky camera cannot be reached, its sky reading is missing, or that reading is stale, the camera is left out of the check and the forecast is used instead. A missing or stale reading from the NINA safety monitor does not decide delivery. Closed windows are in Section 6c. Emergency STOP is in Section 6b. The all-sky camera is in Chapter 5. The weather page an observer reads is in Section 4b."
           },
           {
             "type": "p",
@@ -455,7 +455,7 @@ export const HANDBOOK_SECTIONS: Array<{
           },
           {
             "type": "p",
-            "text": "The camera is an observing aid and a safety input. If the stream is dark, frozen, or disconnected, an administrator checks the Pi, the USB connection, and the camera mode. The administrator controls are in Section 6k."
+            "text": "The camera is an observing aid and a safety input. The platform treats the camera reading as unusable when the camera cannot be reached, the sky assessment fails, the reading is stale, or the camera is running a capture sequence. In those cases the weather check uses the forecast, as described in Chapter 3. PAN does not compare successive frames to decide that the live view has frozen. If the stream is dark or frozen, an administrator looks at the live view and checks the Pi, the USB connection, and the camera mode. The administrator controls are in Section 6k."
           }
         ]
       }
@@ -508,7 +508,11 @@ export const HANDBOOK_SECTIONS: Array<{
           },
           {
             "type": "p",
-            "text": "Clearing the stop is a deliberate return to operation. On Observatory Status, leaving manual mode or leaving Closed -- Observatory Maintenance clears the STOPPED lock. Observatory Status is in Section 6e. Confirm with the person responsible for the site that the roof, the weather, and the equipment are safe before you do that. Emergency STOP also disables Run in Session Control. Session Control is in Section 6d. A sequence that is already running in NINA is handled at the observatory."
+            "text": "If a sequence is already running in NINA, Emergency STOP still applies. The agent sees the stop while that sequence is running, stops NINA, keeps the frames already captured, and then runs the emergency sequence, which closes the dome shutter. The button stays on STOPPING until that halt has finished, and then reads STOPPED. If the agent cannot be reached, the platform still blocks new deliveries, and it cannot itself stop a sequence that is already running on the observatory computer. The job the agent receives is described in Chapter 8."
+          },
+          {
+            "type": "p",
+            "text": "Clearing the stop is a deliberate return to operation. On Observatory Status, leaving manual mode or leaving Closed -- Observatory Maintenance clears the STOPPED lock. Observatory Status is in Section 6e. Confirm with the person responsible for the site that the roof, the weather, and the equipment are safe before you do that. Emergency STOP also disables Run in Session Control. Session Control is in Section 6d."
           }
         ]
       },
@@ -571,11 +575,11 @@ export const HANDBOOK_SECTIONS: Array<{
         "blocks": [
           {
             "type": "p",
-            "text": "Observatory Status shows the operating mode and the current status of the site. The mode is Auto or Manual. In Auto, the platform updates the status from the live safety and weather checks. In Manual, the administrator sets the status directly. The weather checks are described in Chapter 3. The disconnected alert sent to administrators is in Section 4e."
+            "text": "Observatory Status shows the operating mode and the current status of the site. The mode is Auto or Manual. In Auto, the platform updates the status from the weather checks, the observing hours, and the agent heartbeat. In Manual, the administrator sets the status directly. The weather checks are described in Chapter 3. The disconnected alert sent to administrators is in Section 4e."
           },
           {
             "type": "p",
-            "text": "The statuses are Ready, Busy -- In Use, Disconnected, Closed -- Weather Not Permitted, Closed -- Daytime, and Closed -- Observatory Maintenance. Ready means the site may accept automatic work. Busy means a session is using the observatory. Disconnected means the platform is not hearing from the agent. The closed statuses say why automatic observing is stopped: the weather gate has refused the night, the site is outside its observing hours, or the observatory is in maintenance."
+            "text": "The statuses are Ready, Busy -- In Use, Disconnected, Closed -- Weather Not Permitted, Closed -- Daytime, and Closed -- Observatory Maintenance. Ready means the site may accept automatic work. Busy means a session is using the observatory. Disconnected means the platform is not hearing from the agent. At night, that status appears after 90 seconds without a heartbeat. By day, the agent may be silent for up to 25 minutes before the site is marked Disconnected, because the agent polls less often. While the site is Disconnected, no new sequence is delivered. A sequence that is already running in NINA continues on the observatory computer. The session stays in progress on the website until a completion report arrives, until the agent later reports that NINA has stopped and no completion report follows within 45 seconds, or until an administrator marks the outcome in Session Control. Session Control is in Section 6d. The closed statuses say why automatic observing is stopped: the weather gate has refused the night, the site is outside its observing hours, or the observatory is in maintenance."
           },
           {
             "type": "p",
@@ -781,11 +785,11 @@ export const HANDBOOK_SECTIONS: Array<{
           },
           {
             "type": "p",
-            "text": "On the observatory Windows computer, NINA owns the mount, camera, filter wheel, and related devices. The local agent polls the platform, receives a sequence only when the delivery gates pass, fills the matching NINA template, loads that sequence into NINA, and uploads the finished archive. While the sequence runs, NINA posts progress back to the platform. The templates cover classic deep-sky imaging, including the multi-filter form, variable-star imaging, exoplanet imaging, emergency stop, and the end of the night. The NINA plugin reports mount pointing and the safety monitor back to the platform. The all-sky camera, where a site has one, runs separately on a Raspberry Pi. For details, see Chapter 5."
+            "text": "On the observatory Windows computer, NINA owns the mount, camera, filter wheel, and related devices. The local agent polls the platform. When the delivery gates pass, the platform sends a signed job containing the parameters of the run. The finished NINA sequence is not sent from the platform. The observatory computer keeps the NINA templates and builds the sequence locally from those parameters. A job whose signature does not match is refused and is not loaded into NINA. The agent then loads the sequence it built and uploads the finished archive. While the sequence runs, NINA posts progress back to the platform. The templates cover classic deep-sky imaging, including the multi-filter form, variable-star imaging, exoplanet imaging, emergency stop, and the end of the night. The platform decides whether a job may be released. The local computer checks the signature and builds the sequence. It does not make a second weather or roof decision on a job that has already been released. People at the observatory can still operate the telescope locally, outside PAN. The NINA plugin reports mount pointing and the safety monitor back to the platform. Remote shows the safety monitor reading while it is fresh, and hides that row when the reading is missing or older than 15 seconds. The all-sky camera, where a site has one, runs separately on a Raspberry Pi. For details, see Chapter 5."
           },
           {
             "type": "p",
-            "text": "The scheduling engine, the weather gates, the moon rule, and the delivery checks live on the platform. The agent carries out the schedule the platform releases, and Emergency STOP is decided on the platform. A website deployment updates the platform. The Windows agent, the NINA plugin, and the Raspberry Pi service are updated on their own. When the contract between the platform and the agent changes, the observatory software is updated before the next unattended night. How a new site receives that software is in Chapter 7."
+            "text": "The scheduling engine, the weather gates, the moon rule, and the delivery checks live on the platform. The agent builds and runs the job the platform releases, and Emergency STOP is decided on the platform. A website deployment updates the platform. The Windows agent, the NINA plugin, and the Raspberry Pi service are updated on their own. When the contract between the platform and the agent changes, the observatory software is updated before the next unattended night. How a new site receives that software is in Chapter 7."
           },
           {
             "type": "p",

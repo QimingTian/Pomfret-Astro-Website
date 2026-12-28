@@ -42,7 +42,11 @@ export function normalizeQueueOutputMode(
   sequenceTemplate: ImagingSequenceTemplate
 ): ImagingOutputMode {
   const mode = parseImagingOutputMode(value)
-  if (sequenceTemplate !== 'dso' && mode === 'accepted_raw') return 'raw_zip'
+  if (sequenceTemplate === 'dso') {
+    if (mode === 'none') return 'raw_zip'
+    return mode
+  }
+  if (mode === 'accepted_raw') return 'raw_zip'
   return mode
 }
 

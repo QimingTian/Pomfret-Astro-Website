@@ -476,6 +476,7 @@ export function RemoteSessionForm({
                 aria-pressed={sessionType === 'dso'}
                 onClick={() => {
                   setSessionType('dso')
+                  setOutputMode((m) => (m === 'none' ? 'raw_zip' : m))
                   setFilterPlans([])
                   setPanelFilterPlansById({})
                   setCatalogQuery('')
@@ -1164,13 +1165,15 @@ export function RemoteSessionForm({
                     Accepted Raw
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setOutputMode('none')}
-                  className={outputMode === 'none' ? glassPillToggleActive : glassPillToggleIdle}
-                >
-                  None
-                </button>
+                {sessionType !== 'dso' && (
+                  <button
+                    type="button"
+                    onClick={() => setOutputMode('none')}
+                    className={outputMode === 'none' ? glassPillToggleActive : glassPillToggleIdle}
+                  >
+                    None
+                  </button>
+                )}
               </div>
             </div>
             <div className="grid gap-2">

@@ -1,3 +1,6 @@
+/** Display range for the site footer (calendar span, not `getFullYear()` alone). */
+export const SITE_COPYRIGHT_YEAR_RANGE = '2026–2027'
+
 /** Site-wide proprietary copyright line. */
 export function SiteCopyrightFooter({
   className = '',
@@ -10,7 +13,6 @@ export function SiteCopyrightFooter({
   compact?: boolean
   tone?: 'default' | 'onDark'
 }) {
-  const year = new Date().getFullYear()
   const onDark = tone === 'onDark'
   return (
     <footer
@@ -34,7 +36,7 @@ export function SiteCopyrightFooter({
             : 'text-apple-dark/55 dark:text-[#eee9dc]/55',
         ].join(' ')}
       >
-        © {year} Qiming Tian. Pomfret Astro. All rights reserved.
+        © {SITE_COPYRIGHT_YEAR_RANGE} Qiming Tian. Pomfret Astro. All rights reserved.
       </p>
     </footer>
   )

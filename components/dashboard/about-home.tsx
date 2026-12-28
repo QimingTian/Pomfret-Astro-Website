@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { SITE_COPYRIGHT_YEAR_RANGE } from '@/components/site-copyright-footer'
 
 const VIEWPORT_CSS = 'calc(100vh - 5rem)'
 const SF_PRO =
@@ -324,7 +325,7 @@ export function AboutHome() {
             className="text-[11px] leading-relaxed tracking-[0.05em] text-white/50 sm:text-xs"
             style={{ fontFamily: SF_PRO }}
           >
-            © {new Date().getFullYear()} Qiming Tian. Pomfret Astro. All rights reserved.
+            © {SITE_COPYRIGHT_YEAR_RANGE} Qiming Tian. Pomfret Astro. All rights reserved.
           </p>
         </div>
       </section>

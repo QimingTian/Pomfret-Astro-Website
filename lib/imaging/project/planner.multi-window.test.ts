@@ -463,6 +463,50 @@ test('planTonightSubSessions reuses a published start instead of drifting with t
   assert.notEqual(restaged[0]!.plannedStartIso, staleStartIso)
 })
 
+test('planTonightSubSessions keeps published start when frame count jitters one step on the grid', () => {
+  const now = new Date('2026-05-17T22:30:00.000Z')
+  const nightKey = getTonightScheduleStrip(now).nightKey
+  const { windowStart, windowEnd } = tonightSchedulingSpan(now)
+  const weather = [{ startMs: windowStart, endMs: windowEnd }]
+  const free = [{ startMs: windowStart, endMs: windowEnd }]
+
+  const project = mockProject()
+  project.raHours = 12.7
+  project.decDeg = 12
+  project.status = 'in_progress'
+  project.filterPlansTotal = [{ filterName: 'L', exposureSeconds: 300, count: 10 }]
+  project.remainingByFilter = [{ filterName: 'L', exposureSeconds: 300, countRemaining: 10 }]
+
+  const fresh = planTonightSubSessions(project, free, weather, now)
+  assert.equal(fresh.length, 1)
+  const freshStartMs = Date.parse(fresh[0]!.plannedStartIso)
+  const publishedStartIso = new Date(freshStartMs + 4 * 60_000).toISOString()
+  const jitteredFrames = [
+    {
+      filterName: 'L',
+      exposureSeconds: 300,
+      count: Math.max(1, fresh[0]!.filterPlansTonight[0]!.count - 1),
+    },
+  ]
+  const withPublished: ImagingProject = {
+    ...project,
+    nights: [
+      {
+        id: 'sub-1',
+        nightIndex: fresh[0]!.nightIndex,
+        nightKey,
+        status: 'scheduled',
+        plannedStartIso: publishedStartIso,
+        filterPlansTonight: jitteredFrames,
+        ninaSequenceJson: '{"mock":true}',
+      },
+    ],
+  }
+  const stabilized = planTonightSubSessions(withPublished, free, weather, now)
+  assert.equal(stabilized.length, 1)
+  assert.equal(stabilized[0]!.plannedStartIso, publishedStartIso)
+})
+
 function mosaicShoInterleaveProject(): ImagingProject {
   // Panel 1: only OIII left; moon blocks O at this field on 2026-06-01 night.
   // Panel 2: S still to shoot; field is moon-friendlier for narrowband tonight.

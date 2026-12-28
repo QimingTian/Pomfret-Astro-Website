@@ -1278,6 +1278,7 @@ export function planTonightSubSessions(
   return reusePublishedSubStarts(
     project,
     planFreshTonightSubSessions(project, freeIntervals, weatherPermittedIntervals, now),
+    weatherPermittedIntervals,
     now.getTime()
   )
 }
@@ -1288,36 +1289,68 @@ export function planTonightSubSessions(
  * when the fresh placement only drifted forward within one step: an earlier validated start stays
  * valid while the target keeps rising, and the sub-session stops churning. A start that has already
  * come due is never reused — the strip and the frame plan must follow the time actually left.
+ *
+ * When Open-Meteo hour edges toggle frame counts by one exposure, keep the published start if it
+ * still satisfies weather and altitude for the fresh frame plan — that stops reconcile churn
+ * without hiding a genuinely new placement.
  */
+function projectPlanValidAtStartMs(
+  project: ImagingProject,
+  plan: ProjectTonightPlan,
+  startMs: number,
+  weatherPermittedIntervals: TimeInterval[]
+): boolean {
+  const coords =
+    plan.mosaicPanelIndex != null
+      ? projectTargetCoordsForPanel(project, plan.mosaicPanelIndex)
+      : projectTargetCoords(project)
+  const durationSeconds = tonightDurationSecondsFromPlans(plan.filterPlansTonight, {
+    startMs,
+    raHours: coords.raHours,
+    ditherEnabled: project.ditherEnabled,
+    cameraCoolingTempC: project.cameraCoolingTempC,
+  })
+  const endMs = startMs + durationSeconds * 1000
+  if (endMs <= startMs) return false
+  return (
+    weatherCoverageOk(weatherPermittedIntervals, startMs, endMs) &&
+    altitudeSessionCoverageOk(coords.raHours, coords.decDeg, startMs, endMs)
+  )
+}
+
 function reusePublishedSubStarts(
   project: ImagingProject,
   plans: ProjectTonightPlan[],
+  weatherPermittedIntervals: TimeInterval[],
   nowMs: number
 ): ProjectTonightPlan[] {
   const nightKey = plans[0]?.nightKey
   if (!nightKey) return plans
-  const published = project.nights
-    .filter((n) => n.nightKey === nightKey && (n.status === 'scheduled' || n.status === 'planned'))
-    .sort((a, b) => {
-      const ta = Date.parse(a.plannedStartIso ?? '')
-      const tb = Date.parse(b.plannedStartIso ?? '')
-      if (Number.isFinite(ta) && Number.isFinite(tb)) return ta - tb
-      return a.nightIndex - b.nightIndex
-    })
+  const publishedByNightIndex = new Map(
+    project.nights
+      .filter((n) => n.nightKey === nightKey && (n.status === 'scheduled' || n.status === 'planned'))
+      .map((n) => [n.nightIndex, n] as const)
+  )
+  const publishedByOrder = [...publishedByNightIndex.values()].sort((a, b) => {
+    const ta = Date.parse(a.plannedStartIso ?? '')
+    const tb = Date.parse(b.plannedStartIso ?? '')
+    if (Number.isFinite(ta) && Number.isFinite(tb)) return ta - tb
+    return a.nightIndex - b.nightIndex
+  })
 
   return plans.map((plan, i) => {
-    const prior = published[i]
+    const prior = publishedByNightIndex.get(plan.nightIndex) ?? publishedByOrder[i]
     if (!prior?.plannedStartIso) return plan
     const priorStartMs = Date.parse(prior.plannedStartIso)
     const freshStartMs = Date.parse(plan.plannedStartIso)
     if (!Number.isFinite(priorStartMs) || !Number.isFinite(freshStartMs)) return plan
     if (priorStartMs <= nowMs) return plan
-    const drift = freshStartMs - priorStartMs
-    if (drift <= 0 || drift > PLACEMENT_STEP_MS) return plan
-    if (
-      filterPlansFingerprint(prior.filterPlansTonight) !==
+    const absDrift = Math.abs(freshStartMs - priorStartMs)
+    if (absDrift > PLACEMENT_STEP_MS) return plan
+    const sameFrames =
+      filterPlansFingerprint(prior.filterPlansTonight) ===
       filterPlansFingerprint(plan.filterPlansTonight)
-    ) {
+    if (!sameFrames && !projectPlanValidAtStartMs(project, plan, priorStartMs, weatherPermittedIntervals)) {
       return plan
     }
     const coords =
@@ -2059,7 +2092,7 @@ export async function applyProjectTonightPlans(
       return (
         s.id === e.id &&
         s.status === e.status &&
-        s.plannedStartIso === e.plannedStartIso &&
+        plannedStartsEquivalent(s.plannedStartIso, e.plannedStartIso) &&
         filterPlansFingerprint(s.filterPlansTonight) === filterPlansFingerprint(e.filterPlansTonight)
       )
     })

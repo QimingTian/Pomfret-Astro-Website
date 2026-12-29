@@ -285,7 +285,14 @@ export async function adminMarkSessionInProgress(
     void appendAuditLog({
       kind: 'queue.status',
       message: `Admin restored project sub-session ${sessionId} to in_progress.`,
-      detail: { sessionId, projectId: match.project.id, nightIndex: match.night.nightIndex },
+      detail: {
+        sessionId,
+        projectId: match.project.id,
+        nightIndex: match.night.nightIndex,
+        target: match.project.target,
+        sessionLabel: projectSessionDisplayLabel(match.night),
+        displayName: `${match.project.target} ${projectSessionDisplayLabel(match.night)}`,
+      },
     })
     void reconcilePendingScheduleStatus({ force: true })
     return { ok: true }
@@ -334,7 +341,15 @@ export async function adminMarkSessionFailed(sessionId: string): Promise<{ ok: t
     void appendAuditLog({
       kind: 'queue.status',
       message: `Admin marked project sub-session ${sessionId} failed.`,
-      detail: { sessionId, projectId: match.project.id, nightIndex: match.night.nightIndex },
+      detail: {
+        sessionId,
+        projectId: match.project.id,
+        nightIndex: match.night.nightIndex,
+        target: match.project.target,
+        sessionLabel: projectSessionDisplayLabel(match.night),
+        displayName: `${match.project.target} ${projectSessionDisplayLabel(match.night)}`,
+        reason: 'admin_mark_failed',
+      },
     })
     notifyProjectNightFailedEmail(
       projectNightMailContext(match.project, match.night),

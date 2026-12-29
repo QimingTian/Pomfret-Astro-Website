@@ -393,9 +393,9 @@ Move on Current Sessions changes the order the scheduler respects. The log line 
 
 
 - Sent to NINA: the observatory computer received that session. A second send is recorded as sent again.
-- Hold: a session was placed on hold, or a hold was released. A project session can also be held automatically after another session of the same project failed that night.
-- Session outcome: a session completed, was marked failed, or was restored to in progress. A failure record says whether NINA stopped before a completion report arrived, or whether an administrator marked the session failed.
-- Observatory status: the automatic status changed, for example from Closed, weather not permitted to Ready. An administrator change of mode or status is recorded separately.
+- Hold: a session was placed on hold, or a hold was released. A project session can also be held automatically after another session of the same project failed that night. If a session fails while the observatory stop is already active, a line says the waiting sessions stayed on hold.
+- Session outcome: a session completed, was marked failed, or was restored to in progress. The line names the session, including a mosaic panel such as Session 1-1. A failure record says whether NINA stopped before a completion report arrived, or whether an administrator marked the session failed.
+- Observatory status: the automatic status changed, for example from Closed, weather not permitted to Ready. An administrator change of mode or status is recorded separately. After a session failure, a separate line says the observatory was closed to Closed, Maintenance. That line is not a second failure of an unnamed session.
 - Emergency STOP: the stop was armed, completed, or cleared, and the record names who or what triggered it.
 - End of night: the end-of-night sequence was armed, or it was sent to NINA after the last session or at nautical dawn.
 - Closed window: a scheduling closure was added or removed in Schedule Control.

@@ -2,7 +2,12 @@ import { appendAuditLog } from '@/lib/imaging-audit-log'
 import { sendSessionFailedEmail } from '@/lib/imaging-completion-email'
 // import { sendObservatoryDisconnectedAlertEmail } from '@/lib/observatory-alert-email'
 import { publishProgress } from '@/lib/imaging-progress-live'
-import { getProjectByNightSubId, listProjects, markNightFailed } from '@/lib/imaging-project-store'
+import {
+  getProjectByNightSubId,
+  listProjects,
+  markNightFailed,
+  projectSessionDisplayLabel,
+} from '@/lib/imaging-project-store'
 import {
   notifyProjectNightFailedEmail,
   projectNightMailContext,
@@ -138,14 +143,27 @@ async function notifySessionFailed(snapshot: FailedBoardSnapshot, reason: string
   }
 
   await recordSessionFailure(queueId, reason)
+  const nightMatch =
+    board?.projectMode && queueId !== snapshot.id ? await getProjectByNightSubId(queueId) : null
+  const sessionLabel = nightMatch ? projectSessionDisplayLabel(nightMatch.night) : null
+  const displayName =
+    nightMatch && sessionLabel
+      ? `${nightMatch.project.target} ${sessionLabel}`
+      : snapshot.target
   void appendAuditLog({
     kind: 'queue.status',
     message: `Session ${queueId} marked failed (${reason}).`,
-    detail: { id: queueId, boardId: snapshot.id, reason },
+    detail: {
+      id: queueId,
+      boardId: snapshot.id,
+      reason,
+      target: nightMatch?.project.target ?? snapshot.target,
+      ...(sessionLabel ? { sessionLabel } : {}),
+      displayName,
+    },
   })
 
   if (board?.projectMode && queueId !== snapshot.id) {
-    const nightMatch = await getProjectByNightSubId(queueId)
     notifyProjectNightFailedEmail(
       nightMatch
         ? projectNightMailContext(nightMatch.project, nightMatch.night)
@@ -204,7 +222,14 @@ export async function failInProgressProjectSubSessions(reason: string): Promise<
       void appendAuditLog({
         kind: 'queue.status',
         message: `Project sub-session ${night.id} marked failed (${reason}).`,
-        detail: { sessionId: night.id, projectId: project.id, reason },
+        detail: {
+          sessionId: night.id,
+          projectId: project.id,
+          reason,
+          target: project.target,
+          sessionLabel: projectSessionDisplayLabel(night),
+          displayName: `${project.target} ${projectSessionDisplayLabel(night)}`,
+        },
       })
       notifyProjectNightFailedEmail(
         projectNightMailContext(project, night),

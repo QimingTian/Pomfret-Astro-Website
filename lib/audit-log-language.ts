@@ -102,7 +102,14 @@ export function formatAuditClock(iso: string | null | undefined, timeZone?: stri
 }
 
 function sessionName(detail: Record<string, unknown> | undefined, message: string): string {
+  const displayName = text(detail?.displayName)
+  if (displayName) return displayName
   const target = text(detail?.target)
+  const sessionLabel = text(detail?.sessionLabel)
+  if (target && sessionLabel) return `${target} ${sessionLabel}`
+  const panel = num(detail?.mosaicPanelIndex)
+  const sub = num(detail?.mosaicSubIndex)
+  if (target && panel != null && sub != null) return `${target} Session ${panel}-${sub}`
   const nightIndex = num(detail?.nightIndex)
   if (target && nightIndex != null) return `${target} Session ${nightIndex}`
   if (target) return target
@@ -340,7 +347,9 @@ function storedReasons(detail: Record<string, unknown> | undefined): string[] {
 }
 
 function reasonsOf(detail: Record<string, unknown> | undefined): string[] {
-  return storedReasons(detail).map((reason) => plainScheduleReason(reason)).filter(Boolean)
+  return storedReasons(detail)
+    .map((reason) => plainAuditReason(reason))
+    .filter(Boolean)
 }
 
 function orderLines(value: unknown): AuditOrderLine[] {
@@ -361,7 +370,28 @@ function failureReason(raw: string): string {
     return 'NINA stopped before a completion report arrived.'
   }
   if (raw === 'admin_mark_failed') return 'An administrator marked the session failed.'
+  if (raw === 'emergency_stop') return 'Emergency STOP ended the session.'
+  if (raw === 'interrupted_before_new_nina_delivery') {
+    return 'The session was interrupted before the next sequence was delivered to NINA.'
+  }
+  if (raw === 'interrupted_before_admin_force_run_delivery') {
+    return 'The session was interrupted before an administrator run was delivered.'
+  }
   return raw.replace(/_/g, ' ')
+}
+
+function plainAuditReason(raw: string): string {
+  const translated = failureReason(raw)
+  if (translated !== raw.replace(/_/g, ' ')) return translated
+  return plainScheduleReason(raw)
+}
+
+function isObservatoryLockAfterFailure(message: string): boolean {
+  return /observatory locked|failed to lock observatory|observatory lock threw/i.test(message)
+}
+
+function isHoldRefreshAfterFailure(message: string): boolean {
+  return /refreshed holds while observatory stop already active/i.test(message)
 }
 
 function observatorySentence(message: string, detail: Record<string, unknown> | undefined): string {
@@ -400,7 +430,7 @@ function actorFromReorder(message: string, detail: Record<string, unknown> | und
 export function presentAuditLog(row: AuditLogLanguageRow, timeZone?: string): AuditLogPresentation {
   const detail = row.detail && typeof row.detail === 'object' && !Array.isArray(row.detail) ? row.detail : undefined
   const name = sessionName(detail, row.message)
-  const eventName = EVENT_NAMES[row.kind] ?? row.kind.replace(/[._]/g, ' ')
+  let eventName = EVENT_NAMES[row.kind] ?? row.kind.replace(/[._]/g, ' ')
   const facts: AuditFact[] = []
   let headline = row.message.replace(/\s+/g, ' ').trim()
   let summary = headline
@@ -488,25 +518,37 @@ export function presentAuditLog(row: AuditLogLanguageRow, timeZone?: string): Au
     pushFact('Triggered by', who, true)
   } else if (row.kind === 'queue.status') {
     const reason = text(detail?.reason)
-    if (/marked failed|marked .* failed/i.test(row.message) || reason) {
+    if (isObservatoryLockAfterFailure(row.message)) {
+      eventName = 'Observatory status'
+      const failed = /failed to lock|lock threw/i.test(row.message)
+      headline = failed
+        ? 'The observatory could not be closed after a session failure'
+        : 'The observatory was closed after a session failure'
+      summary = reason
+        ? `${headline}. ${failureReason(reason)}`
+        : `${headline}.`
+    } else if (isHoldRefreshAfterFailure(row.message)) {
+      eventName = 'Hold'
+      headline = 'Waiting sessions stayed on hold after a session failure'
+      summary = reason
+        ? `The observatory stop was already active, so waiting sessions stayed on hold. ${failureReason(reason)}`
+        : 'The observatory stop was already active, so waiting sessions stayed on hold.'
+    } else if (/marked failed|marked .* failed/i.test(row.message)) {
       headline = `${name} was marked failed`
       summary = reason ? `${name} was marked failed. ${failureReason(reason)}` : `${name} was marked failed.`
+      pushFact('Session', name !== 'This session' ? name : null, true)
     } else if (/completed/i.test(row.message)) {
       headline = `${name} completed`
       summary = `${name} completed.`
+      pushFact('Session', name !== 'This session' ? name : null, true)
     } else if (/restored/i.test(row.message)) {
       headline = `${name} was restored to in progress`
       summary = headline + '.'
-    } else if (/observatory lock/i.test(row.message)) {
-      headline = 'The observatory was closed after a session failure'
-      summary = reason
-        ? `A session failure closed the observatory. ${failureReason(reason)}`
-        : row.message
+      pushFact('Session', name !== 'This session' ? name : null, true)
     } else {
       headline = row.message
       summary = row.message
     }
-    pushFact('Session', name !== 'This session' ? name : null, true)
   } else if (row.kind === 'end_night') {
     headline = /delivered/i.test(row.message) ? 'The end-of-night sequence was sent to NINA' : 'The end of the night was armed'
     summary = headline + '.'

@@ -122,6 +122,42 @@ test('a catch-all removal note says the specific cause was not recorded', () => 
   assert.doesNotMatch(view.reasons.join(' '), /closed window, the target altitude, or the free time/)
 })
 
+test('an observatory lock after a failure is not shown as a session failure', () => {
+  const lock = presentAuditLog({
+    id: 'lock',
+    at: '2026-12-29T02:06:43.000Z',
+    kind: 'queue.status',
+    message: 'Session failure (admin_mark_failed): observatory locked to manual Closed — Maintenance.',
+    detail: { reason: 'admin_mark_failed' },
+  })
+  assert.equal(lock.eventName, 'Observatory status')
+  assert.equal(lock.headline, 'The observatory was closed after a session failure')
+  assert.match(lock.summary, /An administrator marked the session failed/)
+  assert.doesNotMatch(lock.headline, /This session/)
+  assert.doesNotMatch(lock.summary, /This session/)
+  assert.deepEqual(lock.reasons, ['An administrator marked the session failed.'])
+
+  const failed = presentAuditLog({
+    id: 'fail',
+    at: '2026-12-29T02:06:43.000Z',
+    kind: 'queue.status',
+    message: 'Admin marked project sub-session abc::night-1 failed.',
+    detail: {
+      sessionId: 'abc::night-1',
+      projectId: 'abc',
+      nightIndex: 1,
+      target: 'NGC 2175',
+      sessionLabel: 'Session 1-1',
+      displayName: 'NGC 2175 Session 1-1',
+      reason: 'admin_mark_failed',
+    },
+  })
+  assert.equal(failed.headline, 'NGC 2175 Session 1-1 was marked failed')
+  assert.match(failed.summary, /An administrator marked the session failed/)
+  assert.deepEqual(failed.reasons, ['An administrator marked the session failed.'])
+  assert.doesNotMatch(failed.reasons.join(' '), /admin_mark_failed/)
+})
+
 test('older reorder entries say the previous order was not stored', () => {
   const view = presentAuditLog({
     id: '4',

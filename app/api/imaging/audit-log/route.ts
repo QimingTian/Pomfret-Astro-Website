@@ -22,25 +22,33 @@ export async function GET(request: NextRequest) {
   const safe = Number.isFinite(limit) ? Math.min(400, Math.max(1, Math.floor(limit))) : 250
 
   const entries = await listAuditLog(safe)
-  const needsNames = entries.some(
+  const { auditRowNeedsSessionName, applyAuditSessionNames } = await import('@/lib/audit-log-names')
+  const needsReorderNames = entries.some(
     (entry) =>
       entry.kind === 'queue.reorder' &&
       Array.isArray(entry.detail?.orderedIds) &&
       !Array.isArray(entry.detail?.nextOrder)
   )
-  if (!needsNames) return withImagingCors({ ok: true as const, entries })
+  const needsSessionNames = entries.some((entry) => auditRowNeedsSessionName(entry))
+  if (!needsReorderNames && !needsSessionNames) return withImagingCors({ ok: true as const, entries })
 
   const { listAll } = await import('@/lib/imaging-queue-store')
-  const { listProjects } = await import('@/lib/imaging-project-store')
+  const { listProjects, projectSessionDisplayLabel } = await import('@/lib/imaging-project-store')
   const { listBoardEntries } = await import('@/lib/imaging-session-board')
   const [queue, projects, board] = await Promise.all([listAll(), listProjects(), listBoardEntries()])
   const names = new Map<string, string>()
   for (const row of queue) names.set(row.id, row.target)
-  for (const project of projects) names.set(project.id, project.target)
+  for (const project of projects) {
+    names.set(project.id, project.target)
+    for (const night of project.nights) {
+      names.set(night.id, `${project.target} ${projectSessionDisplayLabel(night)}`)
+    }
+  }
   for (const entry of board) {
     if (!names.has(entry.id)) names.set(entry.id, entry.target)
   }
-  const labeled = entries.map((entry) => {
+  const withSessionNames = applyAuditSessionNames(entries, names)
+  const labeled = withSessionNames.map((entry) => {
     if (entry.kind !== 'queue.reorder' || !entry.detail || Array.isArray(entry.detail.nextOrder)) return entry
     const ids = Array.isArray(entry.detail.orderedIds)
       ? entry.detail.orderedIds.filter((id): id is string => typeof id === 'string')

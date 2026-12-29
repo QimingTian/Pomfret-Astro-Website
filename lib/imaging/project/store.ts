@@ -1189,7 +1189,7 @@ export async function replaceScheduledSubsForNightKey(
   projectId: string,
   nightKey: string,
   subs: ProjectNight[],
-  options?: { clearReason?: string }
+  options?: { clearReason?: string; clearReasons?: string[] }
 ): Promise<ImagingProject | undefined> {
   const project = await getProjectById(projectId)
   if (!project) return undefined
@@ -1218,11 +1218,12 @@ export async function replaceScheduledSubsForNightKey(
   const nights = dedupeProjectNights(merged).sort((a, b) => a.nightIndex - b.nightIndex)
   const updated = await patchProject(projectId, { nights })
   if (updated && removed.length > 0) {
+    const clearReasons = (options?.clearReasons ?? []).map((line) => line.trim()).filter(Boolean)
     const reason =
       options?.clearReason ??
       (subs.length > 0
-        ? 'Replaced by updated tonight sub-session plan.'
-        : 'Tonight sub-session removed from schedule.')
+        ? 'Tonight’s plan was rewritten, and this session was replaced by the updated plan.'
+        : 'This session was removed from tonight’s schedule, and the cause was not recorded.')
     const rescheduledIds = new Set(subs.map((s) => s.id))
     for (const night of removed) {
       // Replacing a sub with an updated plan reuses the same id — skip noisy unscheduled lines.
@@ -1239,7 +1240,7 @@ export async function replaceScheduledSubsForNightKey(
         },
         previousStatus: projectNightStatusToAuditStatus(night.status),
         nextStatus: 'pending',
-        reason,
+        ...(clearReasons.length > 0 ? { reasons: clearReasons } : { reason }),
         previousPlannedStartIso: night.plannedStartIso ?? null,
         source: 'replaceScheduledSubsForNightKey',
       })

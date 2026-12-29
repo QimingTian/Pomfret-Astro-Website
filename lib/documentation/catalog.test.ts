@@ -10,8 +10,8 @@ import {
 } from '@/lib/documentation/catalog'
 
 describe('documentation catalog', () => {
-  it('has eight handbook chapters with content on every page', () => {
-    assert.equal(DOCS_SECTIONS.length, 8)
+  it('has seven handbook chapters with content on every page', () => {
+    assert.equal(DOCS_SECTIONS.length, 7)
     assert.deepEqual(
       DOCS_SECTIONS.map((section) => section.id),
       [
@@ -22,7 +22,6 @@ describe('documentation catalog', () => {
         'all-sky-camera',
         'administration',
         'integration',
-        'developer',
       ]
     )
     for (const section of DOCS_SECTIONS) {
@@ -33,14 +32,6 @@ describe('documentation catalog', () => {
         assert.ok(page.blocks.length > 0, `${section.id}/${page.slug} needs content blocks`)
       }
     }
-  })
-
-  it('developer chapter has technical subpages including frame evaluation', () => {
-    const dev = DOCS_SECTIONS.find((s) => s.id === 'developer')
-    assert.ok(dev)
-    assert.ok(dev.pages.length >= 5)
-    assert.ok(dev.pages.some((p) => p.slug === 'nina-agent'))
-    assert.ok(dev.pages.some((p) => p.slug === 'frame-evaluation'))
   })
 
   it('shows overview as a single chapter link like network and scheduling', () => {
@@ -67,7 +58,7 @@ describe('documentation catalog', () => {
     assert.ok(hits.every((hit) => hit.snippet.toLowerCase().includes('moon')))
     assert.ok(hits.some((hit) => hit.location.includes('Automatic Scheduling')))
     assert.equal(searchDocsCatalog('').length, 0)
-    assert.equal(flattenDocsPages().length, 31)
+    assert.equal(flattenDocsPages().length, 25)
   })
 
   it('returns the matching sentence and the handbook location', () => {

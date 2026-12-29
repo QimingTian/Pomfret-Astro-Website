@@ -456,11 +456,11 @@ async function maybeLogAutoComputedBaseChange(input: {
     }
   }
 
-  const message = `Auto observatory base: ${autoBaseLabel(previousCursor)} → ${autoBaseLabel(base)}${
+  const message = `Observatory changed from ${autoBaseLabel(previousCursor)} to ${autoBaseLabel(base)}${
     pollTimeoutApplied && finalStatus === 'busy_in_use' && base !== 'busy_in_use'
-      ? ' (display shows Busy -- In Use: agent reports NINA is running)'
+      ? '. The display shows Busy because NINA is running'
       : ''
-  }`
+  }.`
 
   await appendAuditLog({
     kind: 'observatory.auto_transition',

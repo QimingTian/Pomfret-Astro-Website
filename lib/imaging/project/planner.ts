@@ -66,6 +66,7 @@ import {
   type TimeInterval,
 } from '@/lib/tonight-weather-gate'
 import { moonFilterOkAt, moonFilterSessionOk, normalizeFilterName } from '@/lib/moon-avoidance'
+import { currentSchedulingCustomization } from '@/lib/site-scheduling-customization'
 
 type SkyCoords = { raHours: number; decDeg: number }
 
@@ -108,6 +109,160 @@ function formatScheduleEt(ms: number): string {
 
 function formatScheduleEtRange(startMs: number, endMs: number): string {
   return `${formatScheduleEt(startMs)} – ${formatScheduleEt(endMs)} local`
+}
+
+function minAltitudeDeg(): number {
+  return currentSchedulingCustomization().minAltitudeDeg
+}
+
+function weatherRequirementPct(): number {
+  return Math.round(currentSchedulingCustomization().weatherCoverageFraction * 100)
+}
+
+function hoursLabel(ms: number): string {
+  return `${(Math.max(0, ms) / 3600000).toFixed(1)} hours`
+}
+
+function coveragePct(coveredMs: number, durationMs: number): number {
+  if (durationMs <= 0) return 0
+  return (coveredMs / durationMs) * 100
+}
+
+/** Why one candidate start cannot hold this run. Null when that start passes the checks. */
+function explainWhyStartRejected(input: {
+  sky: SkyCoords
+  startMs: number
+  durationMs: number
+  windowEndMs: number
+  deadlineMs: number
+  weatherPermittedIntervals: TimeInterval[]
+}): string | null {
+  const { sky, startMs, durationMs, windowEndMs, deadlineMs, weatherPermittedIntervals } = input
+  const endMs = startMs + durationMs
+  const minAlt = minAltitudeDeg()
+  const needWeather = weatherRequirementPct()
+  const startLabel = formatScheduleEt(startMs)
+
+  if (endMs > deadlineMs) {
+    return `It did not start at ${startLabel}. That run would end at ${formatScheduleEt(endMs)}, after the scheduling cutoff at ${formatScheduleEt(deadlineMs)}.`
+  }
+  if (endMs > windowEndMs) {
+    return `It did not start at ${startLabel}. That run needs until ${formatScheduleEt(endMs)}, and this open window ends at ${formatScheduleEt(windowEndMs)}.`
+  }
+
+  const altAtStart = currentAltitudeDeg(sky.raHours, sky.decDeg, new Date(startMs))
+  const riseAt = firstAltitudeAllowedTimeMs(sky.raHours, sky.decDeg, startMs, windowEndMs)
+  if (riseAt == null || altAtStart + 1e-6 < minAlt) {
+    if (riseAt != null) {
+      return `It did not start at ${startLabel}. The target was at ${altAtStart.toFixed(1)}°, below ${minAlt}°. It reaches ${minAlt}° at ${formatScheduleEt(riseAt)}.`
+    }
+    return `It did not start at ${startLabel}. The target was at ${altAtStart.toFixed(1)}°, below ${minAlt}°, and it does not reach ${minAlt}° before this window ends.`
+  }
+
+  const weatherPct = coveragePct(
+    weatherPermittedCoverageMs(weatherPermittedIntervals, startMs, endMs),
+    durationMs
+  )
+  const altPct = coveragePct(altitudeAllowedCoverageMs(sky.raHours, sky.decDeg, startMs, endMs), durationMs)
+  const failed: string[] = []
+  if (!weatherCoverageOk(weatherPermittedIntervals, startMs, endMs)) {
+    failed.push(`clear weather covers ${weatherPct.toFixed(0)}% of that run, and the requirement is ${needWeather}%`)
+  }
+  if (!altitudeSessionCoverageOk(sky.raHours, sky.decDeg, startMs, endMs)) {
+    failed.push(
+      `the target stays above ${minAlt}° for ${altPct.toFixed(0)}% of that run, and the requirement is 100%`
+    )
+  }
+  if (failed.length === 0) return null
+  return `It did not start at ${startLabel}. For a run starting then, ${failed.join('; ')}.`
+}
+
+/** Why no start in this window can hold a run of this length. */
+function explainWhyDurationCannotFit(input: {
+  sky: SkyCoords
+  cursorMs: number
+  planningEndMs: number
+  durationMs: number
+  deadlineMs: number
+  weatherPermittedIntervals: TimeInterval[]
+  label: string
+}): string[] {
+  const { sky, cursorMs, planningEndMs, durationMs, deadlineMs, weatherPermittedIntervals, label } = input
+  const windowEndMs = Math.min(planningEndMs, deadlineMs)
+  const minAlt = minAltitudeDeg()
+  const needWeather = weatherRequirementPct()
+  const out: string[] = []
+
+  if (windowEndMs - cursorMs < durationMs) {
+    out.push(
+      `${label}: this open time is ${hoursLabel(windowEndMs - cursorMs)}. The session needs ${hoursLabel(durationMs)} including setup.`
+    )
+    return out
+  }
+
+  const riseAt = firstAltitudeAllowedTimeMs(sky.raHours, sky.decDeg, cursorMs, windowEndMs)
+  const altAtOpen = currentAltitudeDeg(sky.raHours, sky.decDeg, new Date(cursorMs))
+  if (riseAt == null) {
+    out.push(
+      `${label}: the target is at ${altAtOpen.toFixed(1)}° when this window opens and does not reach ${minAlt}° before the window ends.`
+    )
+    return out
+  }
+  if (riseAt > cursorMs + 60_000) {
+    out.push(
+      `${label}: the target is at ${altAtOpen.toFixed(1)}° when this window opens. It reaches ${minAlt}° at ${formatScheduleEt(riseAt)}.`
+    )
+  }
+
+  const lastStartMs = windowEndMs - durationMs
+  let tried = 0
+  let lengthFailures = 0
+  let bestWeather = 0
+  let bestAlt = 0
+  let anyWeatherOk = false
+  let anyAltOk = false
+  let anyBoth = false
+  for (let cand = Math.max(cursorMs, riseAt); cand <= lastStartMs; cand += PLACEMENT_STEP_MS) {
+    tried += 1
+    const endMs = cand + durationMs
+    if (endMs > windowEndMs || endMs > deadlineMs) {
+      lengthFailures += 1
+      continue
+    }
+    const weatherOk = weatherCoverageOk(weatherPermittedIntervals, cand, endMs)
+    const altOk = altitudeSessionCoverageOk(sky.raHours, sky.decDeg, cand, endMs)
+    const weatherPct = coveragePct(weatherPermittedCoverageMs(weatherPermittedIntervals, cand, endMs), durationMs)
+    const altPct = coveragePct(altitudeAllowedCoverageMs(sky.raHours, sky.decDeg, cand, endMs), durationMs)
+    if (weatherPct > bestWeather) bestWeather = weatherPct
+    if (altPct > bestAlt) bestAlt = altPct
+    if (weatherOk) anyWeatherOk = true
+    if (altOk) anyAltOk = true
+    if (weatherOk && altOk) anyBoth = true
+  }
+
+  if (tried === 0 || lengthFailures === tried) {
+    out.push(
+      `${label}: after the target reaches ${minAlt}°, the remaining time is shorter than the ${hoursLabel(durationMs)} this session needs.`
+    )
+    return out
+  }
+  if (anyBoth) return out
+  if (!anyWeatherOk) {
+    out.push(
+      `${label}: clear weather covers at most ${bestWeather.toFixed(0)}% of a run in this window. The requirement is ${needWeather}%.`
+    )
+  }
+  if (!anyAltOk) {
+    out.push(
+      `${label}: the target stays above ${minAlt}° for at most ${bestAlt.toFixed(0)}% of a run in this window. The requirement is 100%.`
+    )
+  }
+  if (anyWeatherOk && anyAltOk) {
+    out.push(
+      `${label}: clear weather and altitude each held on some starts, but no single start kept both. Best clear-weather coverage was ${bestWeather.toFixed(0)}%, and the requirement is ${needWeather}%. Best altitude coverage was ${bestAlt.toFixed(0)}%, and the requirement is 100% above ${minAlt}°.`
+    )
+  }
+  return out
 }
 
 function formatWeatherPermittedSpansForRun(
@@ -160,12 +315,12 @@ function buildProjectSubSessionScheduleReasons(input: {
   const durationMs = placedEnd - placedStart
 
   reasons.push(
-    `Weather-permitted segments overlapping this run: ${formatWeatherPermittedSpansForRun(placedStart, placedEnd, weatherPermittedIntervals)}.`
+    `Clear weather covering this run: ${formatWeatherPermittedSpansForRun(placedStart, placedEnd, weatherPermittedIntervals)}.`
   )
 
-  const frameParts = finalPlans.map((p) => `${p.filterName} ${p.count}×${p.exposureSeconds}s`)
+  const frameParts = finalPlans.map((p) => `${p.filterName} ${p.count} × ${p.exposureSeconds}s`)
   const frameTotal = finalPlans.reduce((s, p) => s + p.count, 0)
-  reasons.push(`Frames in this session: ${frameParts.join(', ')} (${frameTotal} exposure(s) total).`)
+  reasons.push(`Frames in this session: ${frameParts.join(', ')} (${frameTotal} frame${frameTotal === 1 ? '' : 's'}).`)
 
   const sky = input.mosaicPanelIndex != null
     ? projectTargetCoordsForPanel(project, input.mosaicPanelIndex)
@@ -180,7 +335,7 @@ function buildProjectSubSessionScheduleReasons(input: {
   )
   if (moonBlocked.length > 0) {
     reasons.push(
-      `Moon avoidance: filter(s) ${moonBlocked.join(', ')} skipped for this run (Moon too close); their frames carry to a later night/window.`
+      `The Moon is too close for ${moonBlocked.join(', ')}, so those frames wait for a later window.`
     )
   }
 
@@ -188,18 +343,27 @@ function buildProjectSubSessionScheduleReasons(input: {
   const riseAt = firstAltitudeAllowedTimeMs(sky.raHours, sky.decDeg, cursorMs, planningEndMs)
   if (riseAt != null && riseAt > placedStart + 60_000) {
     reasons.push(
-      `Start at ${formatScheduleEt(placedStart)} ET: target reaches 30° altitude at ${formatScheduleEt(riseAt)} ET (now ${altAtStart.toFixed(1)}° at start).`
+      `Starts at ${formatScheduleEt(placedStart)}. The target reaches 30° at ${formatScheduleEt(riseAt)}, and is at ${altAtStart.toFixed(1)}° at the start.`
     )
   } else {
     reasons.push(
-      `Start at ${formatScheduleEt(placedStart)} ET: target at ${altAtStart.toFixed(1)}° (≥30° required).`
+      `Starts at ${formatScheduleEt(placedStart)}, with the target at ${altAtStart.toFixed(1)}°. The minimum altitude is 30°.`
     )
   }
 
   const earliestMs = Math.max(cursorMs, createdMs, nowMs, windowStartMs)
   if (placedStart > earliestMs + 5 * 60_000) {
+    const delayed = explainWhyStartRejected({
+      sky,
+      startMs: earliestMs,
+      durationMs,
+      windowEndMs: planningEndMs,
+      deadlineMs,
+      weatherPermittedIntervals,
+    })
     reasons.push(
-      `Not placed at ${formatScheduleEt(earliestMs)} ET: waiting for target altitude, ≥90% weather-permitted coverage, or a long enough free interval.`
+      delayed ??
+        `It did not start at ${formatScheduleEt(earliestMs)}. The scheduler used ${formatScheduleEt(placedStart)}.`
     )
   }
 
@@ -213,22 +377,62 @@ function buildProjectSubSessionScheduleReasons(input: {
   )
   const maxFrames = maxPack.filterPlansTonight.reduce((s, p) => s + p.count, 0)
   if (frameTotal < maxFrames) {
-    reasons.push(
-      'Fewer frames than the free window could fit: placement requires ≥90% weather-permitted and 100% target-altitude (≥30°) coverage for the full run (may span multiple clear spells).'
+    const longerStart = findPlacementStart(
+      virtualProject,
+      [{ startMs: cursorMs, endMs: planningEndMs }],
+      maxPack.durationMs,
+      weatherPermittedIntervals,
+      nowMs,
+      windowStartMs,
+      deadlineMs,
+      sky
     )
+    if (longerStart == null) {
+      reasons.push(
+        `This session takes ${frameTotal} frame${frameTotal === 1 ? '' : 's'}. The open window could hold ${maxFrames} frames, and that longer run could not be placed.`
+      )
+      reasons.push(
+        ...explainWhyDurationCannotFit({
+          sky,
+          cursorMs,
+          planningEndMs,
+          durationMs: maxPack.durationMs,
+          deadlineMs,
+          weatherPermittedIntervals,
+          label: 'Longer run',
+        })
+      )
+    } else {
+      const moonAtStart = moonBlockedFiltersForWindow(
+        project,
+        workingRemainingBefore,
+        placedStart,
+        placedEnd,
+        { raHours: sky.raHours, decDeg: sky.decDeg }
+      )
+      if (moonAtStart.length > 0) {
+        reasons.push(
+          `This session takes ${frameTotal} frame${frameTotal === 1 ? '' : 's'}. The open window could hold ${maxFrames} frames, but the Moon is too close for ${moonAtStart.join(', ')} at the chosen start.`
+        )
+      } else {
+        reasons.push(
+          `This session takes ${frameTotal} frame${frameTotal === 1 ? '' : 's'}. The open window could hold ${maxFrames} frames from ${formatScheduleEt(cursorMs)}, but the chosen start leaves less time before ${formatScheduleEt(planningEndMs)}.`
+        )
+      }
+    }
   }
 
   const exposureMs = finalPlans.reduce((s, p) => s + p.count * p.exposureSeconds, 0) * 1000
   const overheadMin = Math.round((durationMs - exposureMs) / 60000)
   reasons.push(
-    `End at ${formatScheduleEt(placedEnd)} ET: ${(exposureMs / 3600000).toFixed(2)} h exposure + ${overheadMin} min session overhead (${(durationMs / 3600000).toFixed(2)} h block).`
+    `Ends at ${formatScheduleEt(placedEnd)}, after ${(exposureMs / 3600000).toFixed(2)} hours of exposure and ${overheadMin} minutes of setup. The reserved block is ${(durationMs / 3600000).toFixed(2)} hours.`
   )
 
   if (placedEnd >= planningEndMs - 2 * 60_000) {
-    reasons.push('End aligned with the end of the available free scheduling window.')
+    reasons.push('The session ends when the free scheduling window ends.')
   }
   if (placedEnd >= deadlineMs - 2 * 60_000) {
-    reasons.push('End limited by nautical-dawn scheduling deadline.')
+    reasons.push('The session ends at the nautical-dawn cutoff.')
   }
 
   const weatherPct =
@@ -240,7 +444,7 @@ function buildProjectSubSessionScheduleReasons(input: {
       ? (altitudeAllowedCoverageMs(sky.raHours, sky.decDeg, placedStart, placedEnd) / durationMs) * 100
       : 0
   reasons.push(
-    `Coverage checks: weather-permitted ${weatherPct.toFixed(0)}% (≥90% required), target ≥30° ${altPct.toFixed(0)}% (100% required).`
+    `Clear weather covers ${weatherPct.toFixed(0)}% of the run. The requirement is 90%. The target stays above 30° for ${altPct.toFixed(0)}% of the run. The requirement is 100%.`
   )
 
   return reasons
@@ -1015,7 +1219,7 @@ export function projectTonightScheduleInsight(
       status: 'scheduled',
       plannedStartIso: existingDeliverable.plannedStartIso ?? null,
       reasons: [
-        'Keeping existing tonight sub-session on the schedule (NINA may still deliver when the observatory is ready).',
+        'The session already on tonight’s schedule still sits inside free time, and clear weather still covers the run, so it stays.',
       ],
     }
   }
@@ -1732,8 +1936,7 @@ async function applyTonightPlansOrClearScheduled(
     return
   }
   await replaceScheduledSubsForNightKey(projectId, nightKey, [], {
-    clearReason:
-      'Tonight sub-session cleared: no schedulable plan (weather, admin closed window, target altitude, or free window).',
+    clearReasons: explainWhyNoPlansTonight(project, freeIntervals, weatherPermittedIntervals, now),
   })
 }
 
@@ -1749,7 +1952,7 @@ export function explainWhyNoPlansTonight(
   weatherPermittedIntervals: TimeInterval[],
   now = new Date()
 ): string[] {
-  if (remainingFramesTotal(project) <= 0) return ['Project has no remaining frames.']
+  if (remainingFramesTotal(project) <= 0) return ['This project has no frames left to take.']
 
   const nowMs = now.getTime()
   const window = getTonightSchedulingWindow(now)
@@ -1758,8 +1961,18 @@ export function explainWhyNoPlansTonight(
   const minExpMs = minExposureMs(project)
   const minWindowMs = minExpMs + sessionBaseOverheadMs(project, minExpMs / 1000)
   if (!hasSchedulableFreeTonight(freeIntervals, weatherPermittedIntervals, windowStartMs, deadlineMs, minWindowMs)) {
+    const freeLongEnough = freeIntervals.some((free) => {
+      const startMs = Math.max(free.startMs, windowStartMs)
+      const endMs = Math.min(free.endMs, deadlineMs)
+      return endMs - startMs >= minWindowMs
+    })
+    if (!freeLongEnough) {
+      return [
+        `No free time of ${hoursLabel(minWindowMs)} remains tonight. Earlier sessions, reservations, and closed windows are already taken out of the night, and one exposure plus the session setup needs that long.`,
+      ]
+    }
     return [
-      'No weather-permitted window overlaps nautical dusk–dawn tonight (after queue free time).',
+      `Free time remains tonight, but clear weather does not cover ${hoursLabel(minWindowMs)} inside that free time. One exposure and the session setup need that much clear time.`,
     ]
   }
 
@@ -1773,7 +1986,7 @@ export function explainWhyNoPlansTonight(
     const cursorMs = Math.max(free.startMs, globalCursorMs)
     const planningEndMs = Math.min(free.endMs, deadlineMs)
     const tz = currentObservatorySite().timezone
-    const label = `Free interval ${i + 1} (${new Date(cursorMs).toLocaleString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' })}–${new Date(planningEndMs).toLocaleString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' })} local)`
+    const label = `Open time ${new Date(cursorMs).toLocaleString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' })}–${new Date(planningEndMs).toLocaleString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' })}`
     const framesLeft = workingRemaining.reduce((s, r) => s + r.countRemaining, 0)
     if (framesLeft <= 0) break
     if (planningEndMs - cursorMs < minWindowMs) continue
@@ -1793,10 +2006,10 @@ export function explainWhyNoPlansTonight(
       }).length
       if (moonBlocked.length > 0 && moonBlocked.length >= remainingFilterCount) {
         reasons.push(
-          `${label}: Moon too close for all remaining filter(s) ${moonBlocked.join(', ')} (Lorentzian moon avoidance).`
+          `${label}: the Moon is too close for every remaining filter (${moonBlocked.join(', ')}).`
         )
       } else {
-        reasons.push(`${label}: interval too short for one exposure plus session overhead.`)
+        reasons.push(`${label}: too short for one exposure and the session setup time.`)
       }
       continue
     }
@@ -1812,7 +2025,7 @@ export function explainWhyNoPlansTonight(
     if (riseAt == null) {
       const altAtStart = currentAltitudeDeg(projectTargetCoords(project).raHours, projectTargetCoords(project).decDeg, new Date(cursorMs))
       reasons.push(
-        `${label}: target stays below 30° altitude (about ${altAtStart.toFixed(0)}° at interval start).`
+        `${label}: the target stays below 30°, about ${altAtStart.toFixed(0)}° at the start of this window.`
       )
       continue
     }
@@ -1827,11 +2040,20 @@ export function explainWhyNoPlansTonight(
       deadlineMs
     )
     if (startMs == null) {
-      const windowH = ((planningEndMs - cursorMs) / 3600000).toFixed(1)
-      const needH = (durationMs / 3600000).toFixed(1)
       const frames = draftPlans.reduce((s, p) => s + p.count, 0)
       reasons.push(
-        `${label}: cannot place ${frames} frame(s) (~${needH} h with overhead) in ${windowH} h free (weather ≥90%, altitude 100%; may span multiple clear spells).`
+        `${label}: ${frames} frame${frames === 1 ? '' : 's'} need ${hoursLabel(durationMs)} including setup.`
+      )
+      reasons.push(
+        ...explainWhyDurationCannotFit({
+          sky: projectTargetCoords(project),
+          cursorMs,
+          planningEndMs,
+          durationMs,
+          deadlineMs,
+          weatherPermittedIntervals,
+          label,
+        })
       )
       continue
     }
@@ -1841,7 +2063,9 @@ export function explainWhyNoPlansTonight(
   }
 
   if (reasons.length === 0) {
-    return ['No schedulable slot tonight for the next project session (weather, altitude, or window).']
+    return [
+      'The next session was not placed, and the checks of free time, target altitude, clear weather, and the Moon did not record which rule failed.',
+    ]
   }
   return reasons
 }

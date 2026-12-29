@@ -39,13 +39,6 @@ The technical and operational documentation for the Pomfret Astro Network.
    - [Members](#administration-members)
    - [All Sky Camera Control](#administration-all-sky-camera-control)
 7. [Observatory Integration](#observatory-integration)
-8. [Developer](#developer)
-   - [Developer](#developer-developer)
-   - [Platform and Data](#developer-platform-and-data)
-   - [Signed Jobs and NINA Sequences](#developer-signed-jobs-and-sequences)
-   - [NINA Agent](#developer-nina-agent)
-   - [Frame Evaluation (Accepted Raw)](#developer-frame-evaluation)
-   - [Testing and Deployment](#developer-testing-and-deployment)
 
 ---
 
@@ -344,12 +337,74 @@ Engaging Emergency STOP leaves the site in Manual and Closed -- Observatory Main
 
 ### Log
 
-_Log is the administrator’s activity record for the site. It lists the time, the kind of event, and the message, including submissions, schedule changes, stops, approvals, and._
+_Log is the administrator’s activity record for the site. Each line says what happened, in ordinary language, and opening a line shows the session, the times, the order, and the reason._
 
 
-Log is the administrator’s activity record for the site. It lists the time, the kind of event, and the message, including submissions, schedule changes, stops, approvals, and session outcomes. Export downloads the current log as a CSV file, with the time in UTC, so the record can be kept or read outside the website.
+Log is the administrator’s activity record for the site. Each line has the observatory time and a sentence that says what happened. A failed submission, a failed session, or an Emergency STOP is shown in red. Other lines are shown in white. Select a line to open the full record.
 
-The log is the first place to look when a member asks what happened to a session or when an administrator needs to know who changed a closure, a stop, or a scheduling threshold. It records what the platform did. Questions about a device or a sequence that failed on the observatory computer are answered from the NINA logs on that computer. The observer’s view of a failure is in Section 4i.
+The opened record starts with what happened, in one or two sentences. Below that, the important facts are labeled and set in white: the session, the previous status, the new status, the start time, the frames, and the observatory status. Schedule reasons are written as sentences under Why. A session-order change shows two numbered lists, Order before and Order after, from first place to last. Export downloads the loaded log as a CSV file. The time is in UTC. The event column uses the same sentence shown in the panel.
+
+Times in an opened record use the observatory clock. Pomfret uses Eastern Time. Cygnus uses Amsterdam time. The log is the first place to look when a member asks what happened to a session, or when an administrator needs to know who changed a closure, a stop, the session order, or a scheduling threshold. It records what the platform did. A device or sequence that failed on the observatory computer is explained by the NINA logs on that computer. The observer’s view of a failure is in Section 4i.
+
+### How to read a line
+
+
+The sentence on the line is the event. “NGC 2175 Session 2: waiting → scheduled” means that session was placed on tonight’s schedule. “M1 - Luke Session 1: start time changed” means the session stayed scheduled and the start moved. “James Tian changed the session order” means an administrator reordered Current Sessions. Open the line to see the order before the change and the order after it.
+
+Older entries were stored in the earlier wording. The screen rewrites those entries into the same sentences, so a line recorded before this change still reads the same way. An older session-order entry may show only the order after the change, because the previous order was not stored at the time. New session-order entries store both lists, with the session names.
+
+### Schedule status
+
+
+A schedule-status line is written when a session moves between waiting, scheduled, in progress, on hold, completed, and failed. The opened record shows the session name, the status before, the status after, and the start time when one exists.
+
+- Waiting → scheduled: the session was placed on tonight’s schedule, and the record gives the start time.
+- Scheduled → waiting: the session was taken off tonight’s schedule. Why names the cause that actually blocked the run: the free time that remains, the clear-weather coverage and the required percentage, the target altitude, the Moon on the remaining filters, or a forecast that could not be read. An older entry that saved only a catch-all note says that the specific cause was not recorded.
+- A project line that only repeats its sub-sessions is hidden. The sub-session lines are the ones to read.
+
+
+### Tonight’s plan
+
+
+A plan line is written when a session stays scheduled and the start time, the end time, or the frames change. The opened record shows the previous start, the new start, the end, and the frames, such as S 19 × 180s. A start that moves by less than a minute is treated as the same schedule and is not written again.
+
+### Why a session was placed or left waiting
+
+
+The Why list explains the placement in the same terms the scheduler used. Each sentence is one check.
+
+- Clear weather covering this run names the local times when the forecast allows imaging during that session.
+- Frames in this session lists each filter, the frame count, and the exposure length.
+- A Moon sentence means that filter was skipped because the Moon was too close. Those frames wait for a later window.
+- The start sentence gives the local start time and the target altitude. The minimum altitude is 30 degrees unless the site has set another value.
+- If the session did not start at the earliest open time, the next sentence names the check that failed at that earlier time, with the altitude, the clear-weather percentage, or the end of the free window.
+- If the session takes fewer frames than the open window could hold, the reason says whether the longer run could not be placed, and which check failed, or whether the chosen start left less time or the Moon blocked a filter.
+- The end sentence gives the local end time, the exposure time, and the setup time reserved around the exposures.
+- The coverage sentence gives the clear-weather percentage and the altitude percentage for the run, with the required percentages beside them.
+- When a session cannot be placed, each reason names one failed check and the measurement behind it: how much free time remains, which session already occupies the night, the target altitude and when it reaches the minimum, the best clear-weather coverage against the required percentage, or the filters the Moon blocks.
+
+
+### Session order
+
+
+Move on Current Sessions changes the order the scheduler respects. The log line names the administrator. The opened record shows Order before and Order after. Position 1 is first in line. Completed and failed sessions stay where they are. An in-progress single-night session cannot be moved. A waiting session may move ahead of a project that is already imaging. Current Sessions order is also described in Chapter 3 and in Section 6d.
+
+### Other lines
+
+
+- Sent to NINA: the observatory computer received that session. A second send is recorded as sent again.
+- Hold: a session was placed on hold, or a hold was released. A project session can also be held automatically after another session of the same project failed that night.
+- Session outcome: a session completed, was marked failed, or was restored to in progress. A failure record says whether NINA stopped before a completion report arrived, or whether an administrator marked the session failed.
+- Observatory status: the automatic status changed, for example from Closed, weather not permitted to Ready. An administrator change of mode or status is recorded separately.
+- Emergency STOP: the stop was armed, completed, or cleared, and the record names who or what triggered it.
+- End of night: the end-of-night sequence was armed, or it was sent to NINA after the last session or at nautical dawn.
+- Closed window: a scheduling closure was added or removed in Schedule Control.
+- New session, edit, and removal: a session was queued, a waiting session was edited, or a session was deleted.
+- Approval and access: a guest request, a membership request, or a session waiting for administrator approval was decided.
+- Frame progress: an administrator changed the recorded frame counts for a project.
+
+
+Routine progress messages from a running session, such as a start email or a completion email, are kept in the log and are left out of the Log panel so the panel stays readable. The CSV export includes the entries currently loaded in the panel.
 
 
 <a id="administration-automatic-scheduling-customization"></a>
@@ -425,206 +480,3 @@ New observatories join PAN through a guided integration carried out by the PAN t
 The team registers the site’s identity: name, time zone, coordinates, elevation, schedule hours, storm-alert source, and storage prefix. Those fields are the catalog described in Chapter 2. The new site receives its own queue and its own data namespace, so its nights stay separate from every other observatory. The team installs the local agent described in Chapter 8, installs the NINA plugin used for mount pointing and the safety monitor, and makes the code changes the site’s hardware requires. Validation then checks that the switch shows the site, that clocks and weather follow the site’s location, that a test session enters the correct queue, that the agent polls as that site, and that a supervised delivery reaches NINA. The first nights stay attended even when the sky is clear.
 
 A site is ready for this work when it has a Windows computer that can run NINA and the agent, outbound network access to the platform, known coordinates and time zone, and people who can look after the roof, the power, and Emergency STOP. Emergency STOP is in Section 6b. Hardware support follows what NINA can already operate at that observatory. PAN delivers sequences and receives progress. Device drivers remain the ones that observatory already uses.
-
-
-## Chapter 8. Developer
-
-Technical architecture: platform services, signed NINA jobs, the Windows agent, Accepted Raw frame evaluation, and how to ship changes safely.
-
-<a id="developer-developer"></a>
-
-### Developer
-
-_Technical architecture for engineers: where decisions run, how data is stored, and how the observatory software talks to the platform._
-
-
-Earlier chapters describe what PAN does for members and operators. This chapter describes how it is built. Product rules for scheduling live in Chapter 3; administration in Chapter 6; the all-sky stack in Chapter 5; onboarding a new dome in Chapter 7.
-
-Two runtimes cooperate. The hosted web application (Next.js on Vercel) owns site-scoped HTTP APIs, scheduling, weather gates, delivery decisions, and member state. The observatory Windows host runs NINA, the polling agent, optional frame evaluation, and uploads to object storage. A Vercel deploy never upgrades the agent—when the job contract or grading behavior changes, update observatory files before the next unattended night.
-
-### Topics in this chapter
-
-
-- Platform and data — stores, site scoping, what lives where
-- Signed jobs and NINA sequences — job envelope version 7, HMAC, local templates
-- NINA agent — poll loop, session lifecycle, uploads, failure sentinels
-- Frame evaluation (Accepted Raw) — metrics, graders, agent integration
-- Testing and deployment — what to run before you ship
-
-
-<a id="developer-platform-and-data"></a>
-
-### Platform and Data
-
-_Next.js services, Redis hot state, Postgres policies, and R2 archives keyed by observatory._
-
-
-The public app is Next.js 14 with React and TypeScript. Dashboard routes cover Weather, Plan, Remote, Account, and administrator tools. Imaging logic under the application API layer reads and writes site-scoped keys so Pomfret and Cygnus cannot cross-contaminate queues or clocks.
-
-### Site identity on every request
-
-
-Browsers and the agent identify the observatory with the site query parameter, the X-Observatory-Site header, or a site cookie. Server helpers resolve that into coordinates, timezone, Redis namespaces, and R2 prefixes. Missing site context must not silently default to the wrong dome in new code—Pomfret still has legacy unprefixed Redis keys; other sites use site-prefixed keys.
-
-### Two speeds of storage
-
-
-- Redis (Upstash) — queue rows, project nights, session board, audit trail, NINA delivery state, and other night-hot imaging data
-- Postgres (Neon) — accounts, memberships, site access policy, scheduling customization, and other durable policy
-- Cloudflare R2 — session ZIPs, previews, gallery objects under a per-site prefix; the agent uploads with site-scoped credentials from the observatory host
-
-
-Members authenticate with an HTTP-only session cookie. The agent authenticates with IMAGING_QUEUE_SECRET on imaging routes (same secret family the server uses to sign jobs). Those are separate trust domains from human login.
-
-### Scheduling and delivery stay server-side
-
-
-Reconcile, tonight weather prediction, moon and altitude gates, and the final delivery check before a job is offered all execute on the platform. The agent does not re-decide weather or roof policy for a job that has already been released; it builds, runs, grades, and uploads.
-
-
-<a id="developer-signed-jobs-and-sequences"></a>
-
-### Signed Jobs and NINA Sequences
-
-_The server ships a PomfretAstroJob JSON envelope; the observatory verifies HMAC and materializes NINA sequence JSON from frozen templates._
-
-
-PAN does not push a finished NINA sequence from the cloud. The poll endpoint returns JSON wrapping PomfretAstroJob: kind pomfret-nina-job, version 7, command (run, estop, or end_night), queueId, siteId, issuedAt, and command-specific fields. Run jobs carry params (target, filters, exposures, output mode, project metadata, and template-specific options). ESTOP and end-night carry Discord text and triggers for the template builders.
-
-### Signing and verification
-
-
-When IMAGING_QUEUE_SECRET is set on the server, the platform signs the job object with HMAC-SHA256 over a stable JSON serialization (sorted object keys, deterministic arrays). The signature field is excluded from the signed payload. The agent and nina_sequence_builder verify with the same secret before materialize_job runs; a mismatch aborts load so a tampered or stale envelope never reaches NINA.
-
-> **Note:** If the secret is unset in a dev environment, signing is skipped on both sides—production must always sign.
-
-
-### Materialization
-
-
-materialize_poll_payload parses the poll response. When it sees PomfretAstroJob, it verifies (if configured), then build_run_sequence, build_estop_sequence, or build_end_night_sequence fills frozen files under observatory/nina_templates/ (classic DSO including multi-filter, variable star, exoplanet, emergency stop, end night). HTTP basic credentials for NINA progress callbacks may be embedded from the job or from server env when serializing the job.
-
-### Fingerprint and duplicate suppression
-
-
-After materialization the agent hashes sequence bytes to avoid relaunching identical JSON on every poll. Job fingerprints also tie R2 folder names when the sequence JSON lacks an explicit session id. When the platform and agent job version diverge, upgrade both sides—version is part of the contract.
-
-
-<a id="developer-nina-agent"></a>
-
-### NINA Agent
-
-_Windows polling service: reconcile hook, adaptive poll interval, NINA subprocess, post-session zip/R2 upload, and progress streaming._
-
-
-observatory/nina_agent.py runs beside NINA on the observatory PC. It scopes every HTTPS call with OBSERVATORY_SITE_ID (query site= and X-Observatory-Site). Core URLs include the nina-sequence poll route and reconcile-queue-schedule so the platform can place work before the agent asks for it.
-
-### Poll cadence and daylight idle
-
-
-agent_poll_schedule shortens the interval during the observatory night and lengthens it in daylight so idle domes do not hammer the API. The agent may trigger reconcile when configured, then GET nina-sequence. ESTOP jobs preempt ordinary delivery; while NINA runs imaging, the main poll loop pauses and a tighter ESTOP poll can inject an interrupt sequence.
-
-### Run lifecycle
-
-
-1. Receive bytes from poll; if PomfretAstroJob, verify signature and write materialized sequence JSON
-2. Launch NINA against that sequence (local paths in the agent CONFIG section)
-3. While NINA runs: optional live previews for variable-star output modes; pulse running state to the platform
-4. On exit: detect new FITS under the session output root, hand off to a background post-processing thread
-
-
-### Output modes after NINA
-
-
-- none — no upload (variable star / exoplanet paths that only stream progress)
-- raw — zip all new light FITS and upload to R2, then report keys to session-files API
-- accepted_raw — run frame evaluation first; only accepted lights go into the ZIP (see Frame Evaluation)
-
-
-Upload uses boto3 with R2_* environment variables. The agent reports uploaded object keys and, for Accepted Raw, acceptedFramesByFilter counts so project remaining frames decrement on the platform.
-
-### Accepted Raw failure sentinels
-
-
-If grading dependencies are missing or grading throws, the agent uploads pomfret-frame-evaluation-failed.json instead of falling back to a full raw zip. If every light is rejected or suspect, it uploads a zero-valid-frames sentinel. Remote surfaces these to the member; operators should treat them as observatory-side actions, not as scheduling bugs.
-
-### Frame-evaluation bootstrap
-
-
-On startup the agent probes imports for pan_frame_eval.session_grader. Missing numpy, astropy, scipy, or photutils triggers a one-time pip install (pinned specs in the agent). The pan_frame_eval package must sit in observatory/pan_frame_eval next to the agent. Accepted Raw sessions retry bootstrap if the first import failed earlier in the process.
-
-#### Related observatory software
-
-
-- nina_sequence_builder.py — job verify + template merge
-- nina_templates/ — frozen NINA JSON skeletons
-- NINA plugin (MountTelemetry) — mount pointing and safety monitor samples to the platform
-- camera_service.py on Raspberry Pi — all-sky stream and ASC inference (Chapter 5)
-
-
-<a id="developer-frame-evaluation"></a>
-
-### Frame Evaluation (Accepted Raw)
-
-_On-site FITS quality grading: per-frame metrics, session batch rules, and what the agent uploads when output mode is Accepted Raw._
-
-
-Accepted Raw is a DSO/project output mode (Chapter 4). After NINA finishes, the agent grades every new light-frame FITS before zipping. Only frames that pass session grading are archived and counted toward project progress. Variable-star and exoplanet modes do not use this path today.
-
-### Package layout
-
-
-observatory/pan_frame_eval is a small Python package copied with the agent. Production grading uses session_grader.grade_light_paths. A separate RollingGrader in grader.py implements sigma rules against recent accepted frames (Target Scheduler–style) and is exposed via CLI for experiments—not the path the agent calls after each session.
-
-### Per-frame metrics
-
-
-analyze_light_frame loads the 2-D FITS data, takes a central crop (default 65% of the field), optionally bins for speed, estimates background with sigma clipping, and runs DAOStarFinder-based detection (photutils). For up to 40 stars it computes half-flux radius (HFR) and eccentricity. FrameMetrics records star_count, median_hfr, median_eccentricity, background_median, background_std, and analysis_scale.
-
-### Grouping and filename contract
-
-
-grade_light_paths groups frames by filter name and exposure parsed from NINA-style filenames (pattern _Filter_+RA_Dec_300s_ in the basename). Each group is graded independently so mixed filter runs stay isolated.
-
-### Short night versus long night
-
-
-Groups with at most 14 frames use short_night rules: absolute eccentricity limits, HFR and star-count ratios against a reference pool, background ratios, and optional split when backgrounds form a bright tail (clouds) versus a darker cluster. Groups with more frames use long_night rules: session medians and MAD-based robust sigmas for HFR, stars, background, and eccentricity, with separate reject and suspect thresholds.
-
-A frame marked rejected or suspect is excluded from the upload ZIP. The agent logs counts and sends accepted counts per filter to the platform. Long-night suspect frames (below hard reject but above suspect ratio) are also withheld from the ZIP—members see fewer frames than NINA acquired by design.
-
-### Operator-facing outcomes
-
-
-- Some lights accepted — ZIP contains accepted subset; project counters use acceptedFramesByFilter
-- All lights rejected — zero-valid sentinel; no ZIP of lights
-- Grading could not run — frame-evaluation-failed sentinel; contact observatory (dependencies or corrupt FITS)
-
-
-> **Note:** Tuning grader thresholds is observatory-side configuration in SessionGraderConfig and GraderConfig defaults; changing them requires redeploying pan_frame_eval on the Windows host and communicating behavior to members.
-
-
-<a id="developer-testing-and-deployment"></a>
-
-### Testing and Deployment
-
-_Automated regression on the web app and separate rollout for observatory binaries._
-
-
-Web changes: Node 20, npm ci, npm run test:types, npm test, npm run build. Tests cover weather gates, planner edge cases, FIFO yield, site catalog rules, and documentation catalog integrity (including README sync with handbook.ts). Avoid pointing local tests at production Redis unless a script explicitly scopes to fixtures.
-
-### Handbook and README
-
-
-Product documentation is authored in lib/documentation/content/handbook.ts (and the Developer pages in developer.ts, merged into the handbook). After prose changes, run npm run docs:readme so GitHub README stays identical to the rendered handbook.
-
-### Shipping order when contracts change
-
-
-1. Bump NINA_AGENT_JOB_VERSION only when job shape or signing payload changes; update agent-job.ts and nina_sequence_builder.py together
-2. Deploy Vercel production (npm run deploy) after tests pass
-3. Copy updated observatory files (agent, pan_frame_eval, templates, plugin) to each dome and restart the agent service
-4. Smoke-test poll, signature verify, and one short Accepted Raw session before a long project night
-
-
-Version tags and GitHub Releases are operator communications—shipping main to Vercel without a release is valid for small fixes when behavior is unchanged for the agent.

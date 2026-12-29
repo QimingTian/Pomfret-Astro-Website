@@ -125,6 +125,8 @@ return 1`
 
 export function kvEnabled(): boolean {
   if (process.env.npm_lifecycle_event === 'test') return false
+  // `npx tsx --test` does not set npm_lifecycle_event, and must not touch live Redis.
+  if (process.env.NODE_TEST_CONTEXT) return false
   return enabled()
 }
 

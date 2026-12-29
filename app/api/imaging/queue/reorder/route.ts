@@ -5,11 +5,25 @@ import { runWithRequestSite } from '@/lib/imaging/run-with-request-site'
 import { reorderSessionPriority } from '@/lib/imaging/queue/reorder-priority'
 import { appendAuditLog } from '@/lib/imaging-audit-log'
 import { currentObservatorySiteId } from '@/lib/observatory-site-scope'
+import { listAll } from '@/lib/imaging-queue-store'
+import { listProjects } from '@/lib/imaging-project-store'
+import { listBoardEntries } from '@/lib/imaging-session-board'
 
 export const runtime = 'nodejs'
 
 export function OPTIONS() {
   return imagingCorsOptions()
+}
+
+async function sessionOrderLabels(ids: string[]): Promise<Array<{ id: string; name: string }>> {
+  const [queue, projects, board] = await Promise.all([listAll(), listProjects(), listBoardEntries()])
+  const names = new Map<string, string>()
+  for (const row of queue) names.set(row.id, row.target)
+  for (const project of projects) names.set(project.id, project.target)
+  for (const entry of board) {
+    if (!names.has(entry.id)) names.set(entry.id, entry.target)
+  }
+  return ids.map((id) => ({ id, name: names.get(id) ?? id }))
 }
 
 /**
@@ -43,11 +57,25 @@ export async function POST(request: NextRequest) {
       return withImagingCors({ ok: false as const, error: result.error }, 400)
     }
 
-    void appendAuditLog({
-      kind: 'queue.reorder',
-      message: `${formatImagingAdminActor(admin.user)} reordered ${orderedIds.length} session(s) on ${currentObservatorySiteId()}.`,
-      detail: { orderedIds, siteId: currentObservatorySiteId(), actorUserId: admin.user.id },
-    })
+    if (result.changed) {
+      const [previousOrder, nextOrder] = await Promise.all([
+        sessionOrderLabels(result.previousOrder),
+        sessionOrderLabels(orderedIds),
+      ])
+      const actor = formatImagingAdminActor(admin.user)
+      void appendAuditLog({
+        kind: 'queue.reorder',
+        message: `${actor} changed the session order.`,
+        detail: {
+          previousOrder,
+          nextOrder,
+          orderedIds,
+          siteId: currentObservatorySiteId(),
+          actor,
+          actorUserId: admin.user.id,
+        },
+      })
+    }
 
     return withImagingCors({ ok: true as const, orderedIds })
   })

@@ -49,16 +49,6 @@ export function normalizeLegacyAuditStatus(value: unknown): SessionAuditStatus |
   return null
 }
 
-function sessionLabel(subject: SessionAuditSubject): string {
-  const name = subject.nightIndex != null ? `${subject.target} Session ${subject.nightIndex}` : subject.target
-  const id = subject.nightSubId ?? subject.id
-  return `${name} (${id})`
-}
-
-function statusArrow(previousStatus: SessionAuditStatus, nextStatus: SessionAuditStatus): string {
-  return `${previousStatus} → ${nextStatus}`
-}
-
 export async function logSessionStatusChange(input: {
   subject: SessionAuditSubject
   previousStatus: SessionAuditStatus
@@ -71,12 +61,16 @@ export async function logSessionStatusChange(input: {
 }): Promise<void> {
   if (input.previousStatus === input.nextStatus) return
 
-  const label = sessionLabel(input.subject)
-  const transition = statusArrow(input.previousStatus, input.nextStatus)
+  const plain =
+    input.nextStatus === 'scheduled'
+      ? `${input.subject.target}${input.subject.nightIndex != null ? ` Session ${input.subject.nightIndex}` : ''} was placed on tonight’s schedule.`
+      : input.previousStatus === 'scheduled' && input.nextStatus === 'pending'
+        ? `${input.subject.target}${input.subject.nightIndex != null ? ` Session ${input.subject.nightIndex}` : ''} was taken off tonight’s schedule.`
+        : `${input.subject.target}${input.subject.nightIndex != null ? ` Session ${input.subject.nightIndex}` : ''} changed from ${input.previousStatus.replace(/_/g, ' ')} to ${input.nextStatus.replace(/_/g, ' ')}.`
 
   await appendAuditLog({
     kind: 'session.status_changed',
-    message: `Session status: ${label} ${transition}.`,
+    message: plain,
     detail: {
       id: input.subject.id,
       target: input.subject.target,
@@ -107,11 +101,14 @@ export async function logSessionImagingPlanChanged(input: {
   reasons?: string[]
   source?: string
 }): Promise<void> {
-  const label = sessionLabel(input.subject)
+  const plainName =
+    input.subject.nightIndex != null
+      ? `${input.subject.target} Session ${input.subject.nightIndex}`
+      : input.subject.target
 
   await appendAuditLog({
     kind: 'session.imaging_plan_changed',
-    message: `Session imaging plan changed: ${label}.`,
+    message: `${plainName} stayed on tonight’s schedule, and the start time or frames changed.`,
     detail: {
       id: input.subject.id,
       target: input.subject.target,

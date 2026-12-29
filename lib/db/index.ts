@@ -25,6 +25,7 @@ export function isDatabaseConfigured(): boolean {
 export function postgresReadsEnabled(): boolean {
   if (process.env.POSTGRES_READ === '0') return false
   if (process.env.npm_lifecycle_event === 'test') return false
+  if (process.env.NODE_TEST_CONTEXT) return false
   return isDatabaseConfigured()
 }
 

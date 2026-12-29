@@ -197,7 +197,21 @@ export function deliveryWeatherBlockReason(
   }
   const endMs = startMs + durationSeconds * 1000
   if (endMs > (weather.schedulingEndMs ?? weather.nightEndMs ?? 0)) {
-    return 'Session cannot finish at least 2 hours before forecast precipitation/snowfall or before nautical dawn.'
+    const cutoffMs = weather.schedulingEndMs ?? weather.nightEndMs ?? 0
+    const cutoffLabel = new Date(cutoffMs).toLocaleString('en-US', {
+      timeZone: currentObservatorySite().timezone,
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+    const rainCutoff =
+      weather.precipitationHourStartMs != null ||
+      weather.nightEndMs == null ||
+      cutoffMs < weather.nightEndMs
+    return rainCutoff
+      ? `The session would finish after ${cutoffLabel}, the cutoff 2 hours before forecast rain or snow.`
+      : `The session would finish after the scheduling cutoff at ${cutoffLabel}.`
   }
   if (!weatherCoverageOk(weather.permittedIntervals, startMs, endMs)) {
     const pct = Math.round(currentSchedulingCustomization().weatherCoverageFraction * 100)

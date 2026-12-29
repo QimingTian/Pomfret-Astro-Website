@@ -13,6 +13,18 @@ import { moonBlockedFilters } from '@/lib/moon-avoidance'
 import type { ImagingSequenceTemplate } from '@/lib/imaging/sequence-template'
 import { exoplanetWindowFromQueueRow } from '@/lib/exoplanet/submission'
 import { usesVariableStarSequenceTemplate } from '@/lib/imaging/sequence-template'
+import { currentObservatorySite } from '@/lib/observatory-site-scope'
+import { currentSchedulingCustomization } from '@/lib/site-scheduling-customization'
+
+function siteClock(ms: number): string {
+  return new Date(ms).toLocaleString('en-US', {
+    timeZone: currentObservatorySite().timezone,
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
 
 export type { ProjectSubSessionOccupancy }
 
@@ -121,90 +133,93 @@ function buildUnscheduledReasons(input: {
   const free = summarizeFreeIntervals(input.freeIntervals)
 
   if (input.freeIntervals.length === 0) {
-    reasons.push('No free scheduling window remains after earlier commitments and reservations.')
+    reasons.push('No free time remains tonight after earlier sessions and reservations.')
   } else if (free.longestMs < input.durationMs) {
     reasons.push(
-      `Session needs ${requiredLabel} contiguous time; longest open slot tonight is ${formatDurationMs(free.longestMs)} (${free.count} gap${free.count === 1 ? '' : 's'}, ${formatDurationMs(free.totalMs)} total free).`
+      `This session needs ${requiredLabel} in one block. The longest open slot tonight is ${formatDurationMs(free.longestMs)}. There ${free.count === 1 ? 'is' : 'are'} ${free.count} gap${free.count === 1 ? '' : 's'}, ${formatDurationMs(free.totalMs)} free in total.`
     )
   } else {
     reasons.push(
-      `Session needs ${requiredLabel}; ${formatDurationMs(free.totalMs)} free across ${free.count} slot${free.count === 1 ? '' : 's'} but no start time satisfies altitude and weather rules.`
+      `This session needs ${requiredLabel}. Tonight has ${formatDurationMs(free.totalMs)} free across ${free.count} slot${free.count === 1 ? '' : 's'}.`
     )
   }
 
   if (input.reservedMsTonight > 0) {
     reasons.push(
-      `${formatDurationMs(input.reservedMsTonight)} tonight is reserved while an in-progress multi-night project target is above 30° altitude.`
+      `${formatDurationMs(input.reservedMsTonight)} tonight is held while a project already imaging stays above 30°.`
     )
   }
 
   for (const block of input.committedOccupancy) {
     const blockLabel = formatDurationMs(block.endMs - block.startMs)
-    const startIso = new Date(block.startMs).toISOString()
-    const endIso = new Date(block.endMs).toISOString()
     if (block.projectMode && block.projectSessionIndex != null) {
       reasons.push(
-        `Earlier scheduled project "${block.target}" Session ${block.projectSessionIndex} blocks ${startIso}–${endIso} (~${blockLabel}).`
+        `${block.target} Session ${block.projectSessionIndex} is already scheduled and occupies ${siteClock(block.startMs)} to ${siteClock(block.endMs)}, about ${blockLabel}.`
       )
     } else if (block.projectMode) {
       reasons.push(
-        `Earlier scheduled project "${block.target}" blocks ${startIso}–${endIso} (~${blockLabel}).`
+        `${block.target} is already scheduled and occupies ${siteClock(block.startMs)} to ${siteClock(block.endMs)}, about ${blockLabel}.`
       )
     } else {
       reasons.push(
-        `Earlier scheduled session "${block.target}" blocks ${startIso}–${endIso} (~${blockLabel}).`
+        `${block.target} is already scheduled and occupies ${siteClock(block.startMs)} to ${siteClock(block.endMs)}, about ${blockLabel}.`
       )
     }
   }
 
   for (const placed of input.simulatedPlacements) {
     reasons.push(
-      `Earlier pending "${placed.target}" placed at ${new Date(placed.startMs).toISOString()}–${new Date(placed.endMs).toISOString()} (${formatDurationMs(placed.endMs - placed.startMs)}).`
+      `${placed.target} is earlier in the queue and is placed from ${siteClock(placed.startMs)} to ${siteClock(placed.endMs)}, about ${formatDurationMs(placed.endMs - placed.startMs)}.`
     )
   }
 
   if (input.createdMs >= input.deadlineMs) {
     reasons.push(input.forecastCutoff
-      ? 'Submitted after the two-hour forecast precipitation safety cutoff.'
-      : 'Submitted after nautical-dawn scheduling cutoff.')
+      ? 'This session was submitted after the two-hour cutoff before forecast rain or snow.'
+      : 'This session was submitted after the nautical-dawn cutoff.')
   }
   if (input.failedByAltitudeRise > 0) {
-    reasons.push('Target does not rise above 30° in any remaining free interval.')
+    reasons.push('The target does not rise above 30° in any remaining free time.')
   }
   if (input.failedByAltitudeCoverage > 0) {
-    reasons.push('Target altitude coverage is below 100% for required duration in remaining free intervals.')
+    reasons.push('The target does not stay above 30° for the whole session in the remaining free time.')
   }
   if (input.failedByIntervalLength > 0 && input.freeIntervals.length > 0) {
     reasons.push(input.forecastCutoff
-      ? 'Every remaining free interval is shorter than the session duration before the two-hour forecast precipitation safety cutoff.'
-      : 'Every remaining free interval is shorter than session duration before nautical dawn.')
+      ? 'Every remaining free slot before the rain cutoff is shorter than this session.'
+      : 'Every remaining free slot before nautical dawn is shorter than this session.')
   }
   if (input.failedByWeatherCoverage > 0) {
-    reasons.push('No remaining slot has weather-permitted coverage >= 90% of session duration.')
+    const need = Math.round(currentSchedulingCustomization().weatherCoverageFraction * 100)
+    reasons.push(`No remaining slot has clear weather for at least ${need}% of the session.`)
   }
   if (input.failedByMoon > 0) {
     const filters = input.moonBlockedFilterNames.length > 0 ? input.moonBlockedFilterNames.join(', ') : 'requested filters'
     reasons.push(
-      `Moon is too close for filter(s) ${filters} during every otherwise-valid slot tonight (Lorentzian moon avoidance).`
+      `The Moon is too close for ${filters} in every slot that would otherwise work tonight.`
     )
   }
   if (!input.hasRaDec && input.failedByAltitudeRise === 0 && input.failedByAltitudeCoverage === 0) {
-    reasons.push('No RA/Dec on request; altitude rules not applied.')
+    reasons.push('This session has no coordinates, so the altitude rule was not applied.')
   }
 
   if (input.queueIndex > 0) {
     if (input.committedEarlierBeforeTarget > 0) {
       reasons.push(
-        `Evaluated in queue order after ${input.committedEarlierBeforeTarget} earlier session(s) with a committed start time tonight.`
+        `Checked after ${input.committedEarlierBeforeTarget} earlier session${input.committedEarlierBeforeTarget === 1 ? '' : 's'} that already had a start time tonight.`
       )
     } else {
       reasons.push(
-        `${input.queueIndex} earlier submission(s) were tried first; unscheduled earlier rows do not consume time.`
+        `${input.queueIndex} earlier submission${input.queueIndex === 1 ? ' was' : 's were'} checked first. An earlier session that is not scheduled does not take time.`
       )
     }
   }
 
-  if (reasons.length === 0) reasons.push('No schedulable interval satisfies all constraints.')
+  if (reasons.length === 0) {
+    reasons.push(
+      `This session needs ${requiredLabel}. No remaining start was accepted, and the altitude, weather, and Moon checks did not record which rule failed.`
+    )
+  }
   return reasons
 }
 
@@ -302,7 +317,9 @@ function fixedExoplanetInsight(
       status: 'unscheduled',
       plannedStartIso: null,
       reasons: [
-        'The exoplanet transit window ends after the safe scheduling cutoff (nautical dawn or two hours before forecast precipitation).',
+        deadlineMs < getTonightSchedulingWindow(new Date(nowMs)).nauticalDawnUtc.getTime()
+          ? 'The exoplanet transit window ends after the two-hour cutoff before forecast rain or snow.'
+          : 'The exoplanet transit window ends after the nautical-dawn cutoff.',
       ],
     }
   }
@@ -333,7 +350,7 @@ function fixedExoplanetInsight(
       status: 'unscheduled',
       plannedStartIso: null,
       reasons: [
-        `Weather-permitted coverage over the fixed exoplanet window is ${pct.toFixed(0)}% (required >= 90%).`,
+        `Clear weather covers ${pct.toFixed(0)}% of the exoplanet window. The requirement is ${Math.round(currentSchedulingCustomization().weatherCoverageFraction * 100)}%.`,
       ],
     }
   }
@@ -754,25 +771,25 @@ export function computeScheduleInsight(
       const reasons: string[] = []
       if (queueIndex > 0 && committedEarlierBeforeTarget > 0) {
         reasons.push(
-          `Placed after ${committedEarlierBeforeTarget} earlier session(s) with a committed scheduled time tonight.`
+          `Placed after ${committedEarlierBeforeTarget} earlier session${committedEarlierBeforeTarget === 1 ? '' : 's'} that already had a start time tonight.`
         )
       }
       if (placementContext) {
         if (placementContext.intervalStartMs > nowMs) {
-          reasons.push(`Earliest free queue slot opens at ${new Date(placementContext.intervalStartMs).toISOString()}.`)
+          reasons.push(`The earliest free time opens at ${siteClock(placementContext.intervalStartMs)}.`)
         }
         if (placementContext.riseAtMs != null && placementContext.riseAtMs > placementContext.baselineStartMs) {
-          reasons.push(`Target reaches 30° at ${new Date(placementContext.riseAtMs).toISOString()}.`)
+          reasons.push(`The target reaches 30° at ${siteClock(placementContext.riseAtMs)}.`)
         }
         reasons.push(
-          `Weather-permitted coverage over session window is ${placementContext.weatherCoveragePct.toFixed(0)}% (required >= 90%).`
+          `Clear weather covers ${placementContext.weatherCoveragePct.toFixed(0)}% of this session. The requirement is ${Math.round(currentSchedulingCustomization().weatherCoverageFraction * 100)}%.`
         )
       }
       if (typeof req.raHours === 'number' && Number.isFinite(req.raHours) && typeof req.decDeg === 'number' && Number.isFinite(req.decDeg)) {
         const altNow = isAltitudeAllowed(req.raHours, req.decDeg)
-        if (!altNow.ok) reasons.push(`Target currently below 30° (${altNow.altitudeDeg.toFixed(1)}°).`)
+        if (!altNow.ok) reasons.push(`The target is currently at ${altNow.altitudeDeg.toFixed(1)}°, below the 30° minimum.`)
       }
-      if (reasons.length === 0) reasons.push('Scheduled at earliest available slot under current rules.')
+      if (reasons.length === 0) reasons.push('Placed at the earliest time that meets tonight’s rules.')
       return { status: 'scheduled', plannedStartIso: new Date(placement.startMs).toISOString(), reasons }
     }
 

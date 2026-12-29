@@ -22,6 +22,38 @@ export async function GET(request: NextRequest) {
   const safe = Number.isFinite(limit) ? Math.min(400, Math.max(1, Math.floor(limit))) : 250
 
   const entries = await listAuditLog(safe)
-  return withImagingCors({ ok: true as const, entries })
+  const needsNames = entries.some(
+    (entry) =>
+      entry.kind === 'queue.reorder' &&
+      Array.isArray(entry.detail?.orderedIds) &&
+      !Array.isArray(entry.detail?.nextOrder)
+  )
+  if (!needsNames) return withImagingCors({ ok: true as const, entries })
+
+  const { listAll } = await import('@/lib/imaging-queue-store')
+  const { listProjects } = await import('@/lib/imaging-project-store')
+  const { listBoardEntries } = await import('@/lib/imaging-session-board')
+  const [queue, projects, board] = await Promise.all([listAll(), listProjects(), listBoardEntries()])
+  const names = new Map<string, string>()
+  for (const row of queue) names.set(row.id, row.target)
+  for (const project of projects) names.set(project.id, project.target)
+  for (const entry of board) {
+    if (!names.has(entry.id)) names.set(entry.id, entry.target)
+  }
+  const labeled = entries.map((entry) => {
+    if (entry.kind !== 'queue.reorder' || !entry.detail || Array.isArray(entry.detail.nextOrder)) return entry
+    const ids = Array.isArray(entry.detail.orderedIds)
+      ? entry.detail.orderedIds.filter((id): id is string => typeof id === 'string')
+      : []
+    if (ids.length === 0) return entry
+    return {
+      ...entry,
+      detail: {
+        ...entry.detail,
+        nextOrder: ids.map((id) => ({ id, name: names.get(id) ?? id })),
+      },
+    }
+  })
+  return withImagingCors({ ok: true as const, entries: labeled })
   })
 }

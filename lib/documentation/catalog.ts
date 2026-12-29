@@ -56,12 +56,6 @@ export const DOCS_AUDIENCE_ENTRIES: DocsAudienceEntry[] = [
     description: '',
     href: `${DOCS_BASE_PATH}/administration/account-page`,
   },
-  {
-    id: 'develop',
-    label: 'I develop PAN',
-    description: '',
-    href: `${DOCS_BASE_PATH}/developer/developer`,
-  },
 ]
 
 export type DocsPageRef = {

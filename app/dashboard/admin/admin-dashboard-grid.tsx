@@ -14,6 +14,7 @@ import { AllMembersSection } from '@/app/dashboard/admin/all-members-section'
 import { AllSkyCameraControlPanel } from '@/app/dashboard/admin/allsky-camera-control-panel'
 import { ImagingEquipmentSection } from '@/components/admin/imaging-equipment-section'
 import { statusOptions, useAdminTools } from '@/app/dashboard/admin/use-admin-tools'
+import { presentAuditLog } from '@/lib/audit-log-language'
 import { useAdminSiteScope } from '@/hooks/use-admin-site-scope'
 import type { PublicMemberUser } from '@/lib/member-store'
 import {
@@ -274,15 +275,16 @@ export function AdminDashboardGrid({ user }: { user: PublicMemberUser }) {
                 onClick={() => {
                   if (t.logEntries.length === 0) return
                   const escape = (v: string) => `"${v.replace(/"/g, '""')}"`
-                  const header = 'Time (UTC),Kind,Message,Detail'
-                  const rows = t.logEntries.map((r) =>
-                    [
+                  const header = 'Time (UTC),Event,What happened,Why'
+                  const rows = t.logEntries.map((r) => {
+                    const view = presentAuditLog(r)
+                    return [
                       escape(r.at),
-                      escape(r.kind),
-                      escape(r.message),
-                      escape(r.detail ? JSON.stringify(r.detail) : ''),
+                      escape(view.headline),
+                      escape(view.summary),
+                      escape(view.reasons.join(' ')),
                     ].join(',')
-                  )
+                  })
                   const blob = new Blob([header + '\n' + rows.join('\n')], { type: 'text/csv' })
                   const a = document.createElement('a')
                   a.href = URL.createObjectURL(blob)

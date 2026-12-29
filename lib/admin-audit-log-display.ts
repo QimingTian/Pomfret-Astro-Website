@@ -1,5 +1,4 @@
-import { emergencyStopActorLabel } from '@/lib/imaging/session/emergency-stop-display'
-import { normalizeLegacyAuditStatus } from '@/lib/imaging/session/status-audit'
+import { presentAuditLog } from '@/lib/audit-log-language'
 
 export type AuditLogRowLike = {
   id: string
@@ -9,33 +8,8 @@ export type AuditLogRowLike = {
   detail?: Record<string, unknown>
 }
 
-const FAILED_KINDS = new Set([
-  'queue.rejected',
-  'queue.create_failed',
-])
+const FAILED_KINDS = new Set(['queue.rejected', 'queue.create_failed'])
 const FAILED_MESSAGE_RE = /fail|rejected|unauthorized|error/i
-
-function sessionDetailParts(d: Record<string, unknown> | undefined): {
-  target: string
-  nightIndex: number | null
-  id: string
-} {
-  const target = typeof d?.target === 'string' ? d.target.trim() : ''
-  const nightIndex = typeof d?.nightIndex === 'number' ? d.nightIndex : null
-  const id =
-    typeof d?.nightSubId === 'string'
-      ? d.nightSubId
-      : typeof d?.id === 'string'
-        ? d.id
-        : ''
-  return { target, nightIndex, id }
-}
-
-function formatStatusTransition(previousStatus: unknown, nextStatus: unknown): string {
-  const previous = normalizeLegacyAuditStatus(previousStatus) ?? String(previousStatus ?? '?')
-  const next = normalizeLegacyAuditStatus(nextStatus) ?? String(nextStatus ?? '?')
-  return `${previous} → ${next}`
-}
 
 /** Hide reconcile spam; full history remains in CSV export. */
 export function auditLogRowVisible(row: AuditLogRowLike): boolean {
@@ -66,88 +40,12 @@ export function auditLogLineFailed(row: AuditLogRowLike): boolean {
   return FAILED_MESSAGE_RE.test(row.message) && !/completed|scheduled/i.test(row.message)
 }
 
-/** One-line headline for the log list (Check Progress terminal style). */
+/** One-line headline for the log list. */
 export function auditLogHeadline(row: AuditLogRowLike): string {
-  if (row.kind === 'session.imaging_plan_changed') {
-    const { target, id } = sessionDetailParts(row.detail)
-    const targetPart = target ? ` — ${target}` : ''
-    const idPart = id ? ` (${id})` : ''
-    return `Imaging plan changed${targetPart}${idPart}`
-  }
-
-  if (row.kind === 'session.status_changed' || row.kind === 'session.schedule_changed') {
-    const d = row.detail
-    const { target, nightIndex, id } = sessionDetailParts(d)
-    const transition = formatStatusTransition(d?.previousStatus, d?.nextStatus)
-    const label = nightIndex != null ? `Session ${nightIndex}` : 'Session'
-    const targetPart = target ? ` — ${target}` : ''
-    const idPart = id ? ` (${id})` : ''
-    return `${label}${targetPart}${idPart}: ${transition}`
-  }
-
-  const scheduled = row.message.match(
-    /sub-session scheduled:\s*(.+?)\s+Session\s+(\d+)/i
-  )
-  if (scheduled) return `Session ${scheduled[2]} scheduled — ${scheduled[1].trim()}`
-
-  const unscheduled = row.message.match(
-    /sub-session unscheduled:\s*(.+?)\s+Session\s+(\d+)/i
-  )
-  if (unscheduled) return `Session ${unscheduled[2]} unscheduled — ${unscheduled[1].trim()}`
-
-  const delivered = row.message.match(/sub-session delivered:\s*(.+?)\s+Session\s+(\d+)/i)
-  if (delivered) return `NINA delivered Session ${delivered[2]} — ${delivered[1].trim()}`
-
-  const nightCompleted = row.message.match(/sub-session\s+(.+?::night-\d+)\s+completed/i)
-  if (nightCompleted) return `Session completed — ${nightCompleted[1]}`
-
-  const movedPending = row.message.match(/Session\s+(\S+)\s+moved from scheduled/i)
-  if (movedPending) return `Queue unscheduled — ${movedPending[1]}`
-
-  const scheduling = row.message.match(/Scheduling decision for\s+(\S+):\s*(.+)$/i)
-  if (scheduling) return `Schedule: ${scheduling[2]} — ${scheduling[1]}`
-
-  const edited = row.message.match(/Pending session edited:\s*(.+?)\s+\(/i)
-  if (edited) return `Session edited — ${edited[1].trim()}`
-
-  const created = row.message.match(/Imaging (?:queue )?session (?:created|submitted):\s*(.+?)\s+\(/i)
-  if (created) return `Session created — ${created[1].trim()}`
-
-  if (row.kind === 'nina.delivered') {
-    const short = row.message.replace(/^NINA project sub-session delivered:\s*/i, 'NINA delivered — ')
-    return short.length > 100 ? `${short.slice(0, 97)}…` : short
-  }
-
-  if (row.kind === 'emergency_stop') {
-    const plain = row.message.replace(/\s+/g, ' ').trim()
-    const d = row.detail
-    const who = emergencyStopActorLabel({
-      requestedBy: typeof d?.requestedBy === 'string' ? d.requestedBy : null,
-      requestedByEmail: typeof d?.requestedByEmail === 'string' ? d.requestedByEmail : null,
-      requestedByUsername: typeof d?.requestedByUsername === 'string' ? d.requestedByUsername : null,
-    })
-    if (!plain.includes('triggered by')) {
-      const withWho = `${plain} (triggered by ${who})`
-      return withWho.length > 110 ? `${withWho.slice(0, 107)}…` : withWho
-    }
-    if (who === 'unknown operator' && plain.includes('triggered by admin')) {
-      return plain.replace('triggered by admin', 'triggered by unknown operator')
-    }
-    return plain.length > 110 ? `${plain.slice(0, 107)}…` : plain
-  }
-
-  const plain = row.message.replace(/\s+/g, ' ').trim()
-  return plain.length > 110 ? `${plain.slice(0, 107)}…` : plain
+  return presentAuditLog(row).headline
 }
 
 export type AuditDetailField = { label: string; value: string }
-
-function stringish(v: unknown): string {
-  if (v == null) return '—'
-  if (typeof v === 'string') return v
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v)
-  return JSON.stringify(v, null, 2)
-}
 
 /** List-row clock in the observatory's IANA timezone (not the viewer's browser). */
 export function auditLogListTimeLabel(at: string, timeZone: string): string {
@@ -156,48 +54,15 @@ export function auditLogListTimeLabel(at: string, timeZone: string): string {
   return new Date(ms).toLocaleTimeString(undefined, { timeZone })
 }
 
-/** Flatten detail for the detail modal (reasons expanded, nested JSON pretty). */
-export function auditLogDetailFields(
-  row: AuditLogRowLike,
-  timeZone?: string
-): AuditDetailField[] {
-  const ms = Date.parse(row.at)
-  const siteLocal =
-    Number.isFinite(ms) && timeZone
-      ? new Date(ms).toLocaleString(undefined, { timeZone, timeZoneName: 'short' })
-      : Number.isFinite(ms)
-        ? new Date(ms).toLocaleString()
-        : row.at
+/** Plain detail rows, kept for callers that still want a flat list. */
+export function auditLogDetailFields(row: AuditLogRowLike, timeZone?: string): AuditDetailField[] {
+  const view = presentAuditLog(row, timeZone)
   const fields: AuditDetailField[] = [
-    { label: 'Time (UTC)', value: row.at.replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC') },
-    {
-      label: 'Time (site)',
-      value: siteLocal,
-    },
-    { label: 'Kind', value: row.kind },
-    { label: 'Message', value: row.message },
+    { label: 'What happened', value: view.summary },
+    ...view.facts.map((fact) => ({ label: fact.label, value: fact.value })),
   ]
-
-  const d = row.detail
-  if (!d || typeof d !== 'object' || Array.isArray(d)) return fields
-
-  const reasons = d.reasons
-  if (Array.isArray(reasons)) {
-    reasons.forEach((r, i) => {
-      fields.push({ label: `Reason ${i + 1}`, value: stringish(r) })
-    })
-  }
-
-  const skip = new Set(['reasons'])
-  for (const [key, value] of Object.entries(d)) {
-    if (skip.has(key)) continue
-    if (value == null) continue
-    if (typeof value === 'object') {
-      fields.push({ label: key, value: JSON.stringify(value, null, 2) })
-    } else {
-      fields.push({ label: key, value: stringish(value) })
-    }
-  }
-
+  view.reasons.forEach((reason, index) => {
+    fields.push({ label: `Why ${index + 1}`, value: reason })
+  })
   return fields
 }

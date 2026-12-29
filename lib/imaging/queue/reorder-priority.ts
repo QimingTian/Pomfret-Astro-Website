@@ -167,7 +167,9 @@ export function reassignedCreatedAts(
  * Persist a new Current Sessions order for this site. Updates queue, project, and
  * board `createdAt` so display + FIFO scheduling stay aligned, then reconciles.
  */
-export async function reorderSessionPriority(orderedIds: string[]): Promise<{ ok: true } | { error: string }> {
+export async function reorderSessionPriority(
+  orderedIds: string[]
+): Promise<{ ok: true; changed: boolean; previousOrder: string[] } | { error: string }> {
   const [queue, projects, board] = await Promise.all([listAll(), listProjects(), listBoardEntries()])
   const currentById = new Map<string, string>()
   const statusById = new Map<string, string>()
@@ -205,7 +207,7 @@ export async function reorderSessionPriority(orderedIds: string[]): Promise<{ ok
 
   // Same order as current FIFO → do not rewrite, emit, or reconcile.
   const unchanged = assigned.every((row) => currentById.get(row.id) === row.createdAt)
-  if (unchanged) return { ok: true }
+  if (unchanged) return { ok: true, changed: false, previousOrder: previousVisible }
 
   const queueIds = new Set(queue.map((r) => r.id))
   const projectIds = new Set(projects.map((p) => p.id))
@@ -225,5 +227,5 @@ export async function reorderSessionPriority(orderedIds: string[]): Promise<{ ok
 
   emitSiteSessionsChanged('queue-reorder')
   await reconcilePendingScheduleStatus({ force: true })
-  return { ok: true }
+  return { ok: true, changed: true, previousOrder: previousVisible }
 }

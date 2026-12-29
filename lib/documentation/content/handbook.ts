@@ -1,6 +1,5 @@
 import type { DocsPageDef } from '@/lib/documentation/content-types'
 import type { DocsSectionId } from '@/lib/documentation/catalog-meta'
-import { DEVELOPER_PAGES } from '@/lib/documentation/content/developer'
 
 export const HANDBOOK_SECTIONS: Array<{
   id: DocsSectionId
@@ -606,20 +605,116 @@ export const HANDBOOK_SECTIONS: Array<{
       {
         "slug": "log",
         "title": "Log",
-        "summary": "Log is the administrator’s activity record for the site. It lists the time, the kind of event, and the message, including submissions, schedule changes, stops, approvals, and.",
+        "summary": "Log is the administrator’s activity record for the site. Each line says what happened, in ordinary language, and opening a line shows the session, the times, the order, and the reason.",
         "kind": "explanation",
         "status": "available",
         "keywords": [
-          "Log"
+          "Log",
+          "reorder",
+          "schedule",
+          "reason"
         ],
         "blocks": [
           {
             "type": "p",
-            "text": "Log is the administrator’s activity record for the site. It lists the time, the kind of event, and the message, including submissions, schedule changes, stops, approvals, and session outcomes. Export downloads the current log as a CSV file, with the time in UTC, so the record can be kept or read outside the website."
+            "text": "Log is the administrator’s activity record for the site. Each line has the observatory time and a sentence that says what happened. A failed submission, a failed session, or an Emergency STOP is shown in red. Other lines are shown in white. Select a line to open the full record."
           },
           {
             "type": "p",
-            "text": "The log is the first place to look when a member asks what happened to a session or when an administrator needs to know who changed a closure, a stop, or a scheduling threshold. It records what the platform did. Questions about a device or a sequence that failed on the observatory computer are answered from the NINA logs on that computer. The observer’s view of a failure is in Section 4i."
+            "text": "The opened record starts with what happened, in one or two sentences. Below that, the important facts are labeled and set in white: the session, the previous status, the new status, the start time, the frames, and the observatory status. Schedule reasons are written as sentences under Why. A session-order change shows two numbered lists, Order before and Order after, from first place to last. Export downloads the loaded log as a CSV file. The time is in UTC. The event column uses the same sentence shown in the panel."
+          },
+          {
+            "type": "p",
+            "text": "Times in an opened record use the observatory clock. Pomfret uses Eastern Time. Cygnus uses Amsterdam time. The log is the first place to look when a member asks what happened to a session, or when an administrator needs to know who changed a closure, a stop, the session order, or a scheduling threshold. It records what the platform did. A device or sequence that failed on the observatory computer is explained by the NINA logs on that computer. The observer’s view of a failure is in Section 4i."
+          },
+          {
+            "type": "h2",
+            "text": "How to read a line"
+          },
+          {
+            "type": "p",
+            "text": "The sentence on the line is the event. “NGC 2175 Session 2: waiting → scheduled” means that session was placed on tonight’s schedule. “M1 - Luke Session 1: start time changed” means the session stayed scheduled and the start moved. “James Tian changed the session order” means an administrator reordered Current Sessions. Open the line to see the order before the change and the order after it."
+          },
+          {
+            "type": "p",
+            "text": "Older entries were stored in the earlier wording. The screen rewrites those entries into the same sentences, so a line recorded before this change still reads the same way. An older session-order entry may show only the order after the change, because the previous order was not stored at the time. New session-order entries store both lists, with the session names."
+          },
+          {
+            "type": "h2",
+            "text": "Schedule status"
+          },
+          {
+            "type": "p",
+            "text": "A schedule-status line is written when a session moves between waiting, scheduled, in progress, on hold, completed, and failed. The opened record shows the session name, the status before, the status after, and the start time when one exists."
+          },
+          {
+            "type": "ul",
+            "items": [
+              "Waiting → scheduled: the session was placed on tonight’s schedule, and the record gives the start time.",
+              "Scheduled → waiting: the session was taken off tonight’s schedule. Why names the cause that actually blocked the run: the free time that remains, the clear-weather coverage and the required percentage, the target altitude, the Moon on the remaining filters, or a forecast that could not be read. An older entry that saved only a catch-all note says that the specific cause was not recorded.",
+              "A project line that only repeats its sub-sessions is hidden. The sub-session lines are the ones to read."
+            ]
+          },
+          {
+            "type": "h2",
+            "text": "Tonight’s plan"
+          },
+          {
+            "type": "p",
+            "text": "A plan line is written when a session stays scheduled and the start time, the end time, or the frames change. The opened record shows the previous start, the new start, the end, and the frames, such as S 19 × 180s. A start that moves by less than a minute is treated as the same schedule and is not written again."
+          },
+          {
+            "type": "h2",
+            "text": "Why a session was placed or left waiting"
+          },
+          {
+            "type": "p",
+            "text": "The Why list explains the placement in the same terms the scheduler used. Each sentence is one check."
+          },
+          {
+            "type": "ul",
+            "items": [
+              "Clear weather covering this run names the local times when the forecast allows imaging during that session.",
+              "Frames in this session lists each filter, the frame count, and the exposure length.",
+              "A Moon sentence means that filter was skipped because the Moon was too close. Those frames wait for a later window.",
+              "The start sentence gives the local start time and the target altitude. The minimum altitude is 30 degrees unless the site has set another value.",
+              "If the session did not start at the earliest open time, the next sentence names the check that failed at that earlier time, with the altitude, the clear-weather percentage, or the end of the free window.",
+              "If the session takes fewer frames than the open window could hold, the reason says whether the longer run could not be placed, and which check failed, or whether the chosen start left less time or the Moon blocked a filter.",
+              "The end sentence gives the local end time, the exposure time, and the setup time reserved around the exposures.",
+              "The coverage sentence gives the clear-weather percentage and the altitude percentage for the run, with the required percentages beside them.",
+              "When a session cannot be placed, each reason names one failed check and the measurement behind it: how much free time remains, which session already occupies the night, the target altitude and when it reaches the minimum, the best clear-weather coverage against the required percentage, or the filters the Moon blocks."
+            ]
+          },
+          {
+            "type": "h2",
+            "text": "Session order"
+          },
+          {
+            "type": "p",
+            "text": "Move on Current Sessions changes the order the scheduler respects. The log line names the administrator. The opened record shows Order before and Order after. Position 1 is first in line. Completed and failed sessions stay where they are. An in-progress single-night session cannot be moved. A waiting session may move ahead of a project that is already imaging. Current Sessions order is also described in Chapter 3 and in Section 6d."
+          },
+          {
+            "type": "h2",
+            "text": "Other lines"
+          },
+          {
+            "type": "ul",
+            "items": [
+              "Sent to NINA: the observatory computer received that session. A second send is recorded as sent again.",
+              "Hold: a session was placed on hold, or a hold was released. A project session can also be held automatically after another session of the same project failed that night.",
+              "Session outcome: a session completed, was marked failed, or was restored to in progress. A failure record says whether NINA stopped before a completion report arrived, or whether an administrator marked the session failed.",
+              "Observatory status: the automatic status changed, for example from Closed, weather not permitted to Ready. An administrator change of mode or status is recorded separately.",
+              "Emergency STOP: the stop was armed, completed, or cleared, and the record names who or what triggered it.",
+              "End of night: the end-of-night sequence was armed, or it was sent to NINA after the last session or at nautical dawn.",
+              "Closed window: a scheduling closure was added or removed in Schedule Control.",
+              "New session, edit, and removal: a session was queued, a waiting session was edited, or a session was deleted.",
+              "Approval and access: a guest request, a membership request, or a session waiting for administrator approval was decided.",
+              "Frame progress: an administrator changed the recorded frame counts for a project."
+            ]
+          },
+          {
+            "type": "p",
+            "text": "Routine progress messages from a running session, such as a start email or a completion email, are kept in the log and are left out of the Log panel so the panel stays readable. The CSV export includes the entries currently loaded in the panel."
           }
         ]
       },
@@ -771,13 +866,6 @@ export const HANDBOOK_SECTIONS: Array<{
         ]
       }
     ]
-  },
-  {
-    id: 'developer',
-    title: 'Developer',
-    description:
-      'Technical architecture: platform services, signed NINA jobs, the Windows agent, Accepted Raw frame evaluation, and how to ship changes safely.',
-    pages: DEVELOPER_PAGES,
   },
 ] as Array<{
   id: DocsSectionId

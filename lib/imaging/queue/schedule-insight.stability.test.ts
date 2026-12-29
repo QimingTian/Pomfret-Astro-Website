@@ -144,7 +144,7 @@ test('a single-night session must finish by the forecast precipitation cutoff', 
       { schedulingEndMs: latestFinish }
     )
     assert.equal(long.status, 'unscheduled')
-    assert.match(long.reasons.join(' '), /forecast precipitation safety cutoff/)
+    assert.match(long.reasons.join(' '), /rain cutoff/)
 
     const short = computeScheduleInsight(
       [row({ estimatedDurationSeconds: 2 * 3600 })], 'row-1', openWeatherTonight(),

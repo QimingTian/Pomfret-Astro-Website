@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildTonightWeatherWindows,
+  explainWhyNoPlansTonight,
   mergeAdjacentIntervals,
   planTonightFilterFrames,
   planTonightSubSessions,
@@ -275,6 +276,10 @@ test('shouldKeepExistingDeliverableTonight drops scheduled sub when admin closed
   const insight = projectTonightScheduleInsight(project, [], free, weatherBlocked, nightKey, now)
   assert.equal(insight.status, 'unscheduled')
   assert.equal(insight.plannedStartIso, null)
+  const why = explainWhyNoPlansTonight(project, free, weatherBlocked, now).join(' ')
+  assert.match(why, /clear weather/)
+  assert.doesNotMatch(why, /closed window, the target altitude, or the free time/)
+  assert.doesNotMatch(why, /weather, altitude, and free-time rules/)
 })
 
 test('shouldKeepExistingDeliverableTonight drops overlap when FIFO free no longer covers the slot', () => {

@@ -10,6 +10,7 @@ export type DocsSectionId =
   | 'all-sky-camera'
   | 'administration'
   | 'integration'
+  | 'releases'
 
 export const DOCS_BASE_PATH = '/dashboard/documentation'
 

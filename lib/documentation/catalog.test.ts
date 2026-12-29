@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   DOCS_SECTIONS,
+  docsHitLocation,
   docsSectionHasSubsections,
   flattenDocsPages,
   getAdjacentDocsPages,
@@ -10,8 +11,8 @@ import {
 } from '@/lib/documentation/catalog'
 
 describe('documentation catalog', () => {
-  it('has seven handbook chapters with content on every page', () => {
-    assert.equal(DOCS_SECTIONS.length, 7)
+  it('has eight handbook chapters with content on every page', () => {
+    assert.equal(DOCS_SECTIONS.length, 8)
     assert.deepEqual(
       DOCS_SECTIONS.map((section) => section.id),
       [
@@ -22,6 +23,7 @@ describe('documentation catalog', () => {
         'all-sky-camera',
         'administration',
         'integration',
+        'releases',
       ]
     )
     for (const section of DOCS_SECTIONS) {
@@ -58,7 +60,14 @@ describe('documentation catalog', () => {
     assert.ok(hits.every((hit) => hit.snippet.toLowerCase().includes('moon')))
     assert.ok(hits.some((hit) => hit.location.includes('Automatic Scheduling')))
     assert.equal(searchDocsCatalog('').length, 0)
-    assert.equal(flattenDocsPages().length, 25)
+    assert.equal(flattenDocsPages().length, 26)
+  })
+
+  it('lists PAN 12 as section 8a', () => {
+    const page = getDocsPage('releases', 'pan-12')
+    assert.ok(page)
+    assert.equal(docsHitLocation(page.section, page.page), '8a  PAN 12')
+    assert.equal(getDocsPage('releases', 'version-releases'), undefined)
   })
 
   it('returns the matching sentence and the handbook location', () => {

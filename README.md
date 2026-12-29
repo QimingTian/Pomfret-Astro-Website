@@ -39,6 +39,8 @@ The technical and operational documentation for the Pomfret Astro Network.
    - [Members](#administration-members)
    - [All Sky Camera Control](#administration-all-sky-camera-control)
 7. [Observatory Integration](#observatory-integration)
+8. [Version Releases](#version-releases)
+   - [PAN 12](#releases-pan-12)
 
 ---
 
@@ -288,7 +290,7 @@ Emergency STOP is the immediate halt for automated imaging at the selected obser
 
 A closed window is planned dark time, and that control is in Section 6c. Emergency STOP is the halt for the moment when automation must not continue.
 
-If a sequence is already running in NINA, Emergency STOP still applies. The agent sees the stop while that sequence is running, stops NINA, keeps the frames already captured, and then runs the emergency sequence, which closes the dome shutter. The button stays on STOPPING until that halt has finished, and then reads STOPPED. If the agent cannot be reached, the platform still blocks new deliveries, and it cannot itself stop a sequence that is already running on the observatory computer. The job the agent receives is described in Chapter 8.
+If a sequence is already running in NINA, Emergency STOP still applies. The agent sees the stop while that sequence is running, stops NINA, keeps the frames already captured, and then runs the emergency sequence, which closes the dome shutter. The button stays on STOPPING until that halt has finished, and then reads STOPPED. If the agent cannot be reached, the platform still blocks new deliveries, and it cannot itself stop a sequence that is already running on the observatory computer. The agent is the program on the observatory computer that receives that job from the platform.
 
 Clearing the stop is a deliberate return to operation. On Observatory Status, leaving manual mode or leaving Closed -- Observatory Maintenance clears the STOPPED lock. Observatory Status is in Section 6e. Confirm with the person responsible for the site that the roof, the weather, and the equipment are safe before you do that. Emergency STOP also disables Run in Session Control. Session Control is in Section 6d.
 
@@ -477,6 +479,72 @@ New observatories join PAN through a guided integration carried out by the PAN t
 
 New observatories join PAN through a guided integration carried out by the PAN team. Observatories differ in hardware, roof control, network rules, and local practice, so this step is a customized service. The PAN team adds the site to the catalog.
 
-The team registers the site’s identity: name, time zone, coordinates, elevation, schedule hours, storm-alert source, and storage prefix. Those fields are the catalog described in Chapter 2. The new site receives its own queue and its own data namespace, so its nights stay separate from every other observatory. The team installs the local agent described in Chapter 8, installs the NINA plugin used for mount pointing and the safety monitor, and makes the code changes the site’s hardware requires. Validation then checks that the switch shows the site, that clocks and weather follow the site’s location, that a test session enters the correct queue, that the agent polls as that site, and that a supervised delivery reaches NINA. The first nights stay attended even when the sky is clear.
+The team registers the site’s identity: name, time zone, coordinates, elevation, schedule hours, storm-alert source, and storage prefix. Those fields are the catalog described in Chapter 2. The new site receives its own queue and its own data namespace, so its nights stay separate from every other observatory. The team installs the local agent on the observatory computer, installs the NINA plugin used for mount pointing and the safety monitor, and makes the code changes the site’s hardware requires. Validation then checks that the switch shows the site, that clocks and weather follow the site’s location, that a test session enters the correct queue, that the agent polls as that site, and that a supervised delivery reaches NINA. The first nights stay attended even when the sky is clear.
 
 A site is ready for this work when it has a Windows computer that can run NINA and the agent, outbound network access to the platform, known coordinates and time zone, and people who can look after the roof, the power, and Emergency STOP. Emergency STOP is in Section 6b. Hardware support follows what NINA can already operate at that observatory. PAN delivers sequences and receives progress. Device drivers remain the ones that observatory already uses.
+
+
+## Chapter 8. Version Releases
+
+Version Releases records each major version of PAN. A release note explains what that version changed for the people who observe and for the administrators who run a site.
+
+<a id="releases-pan-12"></a>
+
+### PAN 12
+
+_PAN 12 release note: Accepted Raw for deep-sky sessions, the published handbook, and the administrator Log written in ordinary language._
+
+
+PAN 12 was released on December 28, 2026. The site is on version 12.0.2. This note is written for members who submit sessions and for administrators who run an observatory. It describes what the major version changed, and what a person needs to know before the next night.
+
+Three changes define the release. A deep-sky session now returns either every new light frame, or only the lights that pass grading on the observatory computer. The operating handbook is published as the documentation for the platform. The administrator Log now names the session and writes the reason as a sentence. The sections below follow those changes, then the scheduling and delivery corrections that belong to the same release.
+
+### Accepted Raw
+
+
+A deep-sky observer often wants the frames that are worth keeping, and does not want to sort a full night of lights by hand before the data can be used. PAN 12 adds Accepted Raw for that choice. After NINA finishes, the observatory computer grades the lights from the session. The archive uploaded to PAN contains the frames that passed. Frames that were rejected stay on the observatory computer.
+
+Raw remains available. A Raw session uploads every new light frame from the run, with no quality filter. Variable-star and exoplanet sessions still offer Raw or None. None skips the product upload for those session types. Deep-sky sessions offer Raw or Accepted Raw. The earlier deep-sky choice of None is no longer offered, so a deep-sky session always has a product path.
+
+Accepted Raw applies to a single deep-sky session and to Project Mode, including a mosaic. The same choice covers every sub-session in that project. Live Progress does not mark individual frames as accepted or rejected while the session is running. Grading happens after the session ends. For a project, the remaining frame count falls by the accepted lights once that grading has been uploaded. Until the upload arrives, the scheduler does not treat the night as ready to plan more sub-sessions for the same work. If every light is rejected, Remote says that no valid frames were accepted. If grading cannot finish on the observatory computer, Remote asks the member to contact the observatory.
+
+How to choose the output type is in Section 4c. What the download contains is in Section 4g. How project progress is counted is in Chapter 3.
+
+### The handbook
+
+
+PAN 12 publishes the operating handbook as Documentation under Tools. The handbook is the place to read how membership, scheduling, Remote, the all-sky camera, administration, and observatory integration work. The same text is the source of the project README, so the public documentation and the repository description stay aligned.
+
+The handbook is written for the person using the site. It names the page, the choice, and the result. Emergency STOP, a lost agent connection, and a missing safety-monitor reading are described with the limit of what the platform can do. A sequence already running on the observatory computer continues if the agent cannot be reached. A missing or stale safety-monitor reading does not decide whether a session is delivered.
+
+### The administrator Log
+
+
+An administrator uses the Log to answer what happened to a session, who changed the order, and why a session left tonight’s schedule. PAN 12 rewrites that record in ordinary language. Each line has the observatory time and a sentence that says what happened. Opening a line shows the session, the status before and after, the start time, the frames, and the reason.
+
+A schedule reason now names the check that actually blocked the run: the free time that remains, the clear-weather coverage, the target altitude, the Moon, or a forecast that could not be read. A session-order change shows the order before the change and the order after it, with the session names. A failure line names the session, including a mosaic panel such as Session 1-1. After a session failure, the line that closes the observatory is recorded as an observatory status change. It is a separate record from the session failure itself. How to read the Log is in Section 6f.
+
+### Scheduling and delivery
+
+
+The scheduler in PAN 12 keeps a session on tonight’s plan only while the remaining night can still support the run. If the weather no longer covers a scheduled session’s window, that session is taken off tonight’s schedule. A project sub-session that is due can be delivered when the rows ahead of it are only waiting. An earlier session that is itself due and scheduled still holds the delivery order.
+
+Project planning looks at the full night, and a sub-session takes the frames that fit a viable clear window. An extra sub-session on the same night has to leave enough clear time for its own setup. When a single-night session is edited into a project, the project keeps the original queue time, so its place in line does not jump ahead of sessions that were already waiting. Turning Project Mode on while editing a deep-sky session creates the project. A variable-star duration estimate includes cooling when cooling is selected.
+
+These rules are described in Chapter 3. Current Sessions order, and the administrator actions that change it, are in Section 6d.
+
+### Corrections in the 12 line
+
+
+Version 12.0.1 restores startup of the observatory agent after the stacked-image path was removed. Without that correction, the scheduled agent could fail to start, and the site would stop receiving work from the platform.
+
+Version 12.0.2 keeps queue order when a single-night session becomes a project. Current Sessions shows the queue time, and the project stays in the place that time already held.
+
+Later corrections on December 28 and December 29 keep a scheduled session from being rewritten when the weather window no longer covers the run, and they keep the Log from describing an observatory lock as a failed session with no name. Those corrections are part of the running PAN 12 site.
+
+### What to do on the next session
+
+
+A member submitting a deep-sky session should choose Raw when every new light is wanted, and Accepted Raw when the download should contain only the lights that pass grading. A project keeps that choice for every sub-session. After the session, Download file appears when the archive is ready. Section 4g describes the download, including an Accepted Raw session that finishes with no accepted frames.
+
+An administrator reviewing a night should read the Log for the session name, the status change, and the reason. A session that left the schedule because the weather no longer covered its window will say so. A failed session and the observatory lock that follows it are separate lines. Session Control remains the place to restore, complete, or fail a session by hand. Session Control is in Section 6d.
